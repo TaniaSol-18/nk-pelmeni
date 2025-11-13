@@ -102,25 +102,15 @@ argocd_info:
     - install_argocd
   script:
     - echo "Ожидание назначения внешнего IP..."
-    - |
-      ARGOCD_IP=""
-      while [ -z "$ARGOCD_IP" ]; do
-        ARGOCD_IP=$(kubectl get svc argocd-server -n argocd -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null)
-        if [ -z "$ARGOCD_IP" ]; then
-          sleep 10
-          echo "Все еще ждем IP..."
-        fi
-      done
+    - timeout 300 bash -c 'until kubectl get svc argocd-server -n argocd -o jsonpath="{.status.loadBalancer.ingress[0].ip}" 2>/dev/null | grep -q "."; do sleep 10; echo "⏱️  Ждем..."; done'
+    - export ARGOCD_IP=$(kubectl get svc argocd-server -n argocd -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
     - echo "ARGO CD УСТАНОВЛЕН УСПЕШНО"
     - echo "ArgoCD доступен по адресу: https://$ARGOCD_IP"
     - echo "Логин: admin"
-    - echo "Пароль: установлен из переменной GitLab"
     - echo "https://$ARGOCD_IP" > argocd_url.txt
   artifacts:
     paths:
       - argocd_url.txt
-    when: on_success
-    expire_in: 1 week
 
 # ЭТАП 5: РУЧНОЕ УДАЛЕНИЕ КЛАСТЕРА
 destroy_k8s_cluster:
