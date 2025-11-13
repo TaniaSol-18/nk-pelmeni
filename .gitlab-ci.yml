@@ -38,7 +38,7 @@ create_k8s_cluster:
         --service-ipv4-range 10.96.0.0/16 \
         --service-account-name k8s-resources-sa \
         --node-service-account-name k8s-resources-sa \
-        --master-location zone=ru-central1-a,subnet-name default-ru-central1-a \
+        --master-location zone=ru-central1-a,subnet-name=default-ru-central1-a \
         --master-logging enabled=true,kube-apiserver-enabled=true
     - yc managed-kubernetes cluster get-credentials $CLUSTER_NAME --external --kubeconfig $KUBECONFIG
     # ПРОВЕРКА ЧТО КЛАСТЕР СОЗДАЛСЯ
