@@ -12,7 +12,7 @@ variables:
 .setup_yc_template:
   before_script:
     - apk update && apk add --no-cache curl
-    - curl -sSL https://storage.yandex-cloud.net/yandexcloud-yc/install.sh | bash
+    - curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash
     - export PATH=$PATH:/root/yandex-cloud/bin
     - yc config set folder-id $FOLDER_ID
   image: alpine:3.18
