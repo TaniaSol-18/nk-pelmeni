@@ -14,7 +14,7 @@ variables:
     - apk update && apk add --no-cache curl bash jq
     - curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash
     - export PATH=$PATH:/root/yandex-cloud/bin
-    - yc config set access-key $YC_ACCESS_KEY_ID
+    - yc config set access-key-id $YC_ACCESS_KEY_ID
     - yc config set secret-key $YC_SECRET_ACCESS_KEY
     - yc config set folder-id $FOLDER_ID
   image: alpine:3.18
