@@ -43,7 +43,7 @@ create_k8s_cluster:
     - yc managed-kubernetes cluster get-credentials $CLUSTER_NAME --external --kubeconfig $KUBECONFIG
     # ПРОВЕРКА ЧТО КЛАСТЕР СОЗДАЛСЯ
     - yc managed-kubernetes cluster get $CLUSTER_NAME --format=json | jq -r '.status'
-    - echo "✅ K8s кластер создан успешно"
+    - echo "K8s кластер создан успешно"
   artifacts:
     paths:
       - $KUBECONFIG
@@ -70,8 +70,8 @@ create_node_group:
         --disk-size 30G \
         --preemptible
     # ПРОВЕРКА ЧТО NODE GROUP СОЗДАНА
-    - yc managed-kubernetes node-group get pelmennaya-nods --cluster-name $CLUSTER_NAME --format=json | jq -r '.status'
-    - echo "✅ Node group создана успешно"
+    - yc managed-kubernetes node-group get pelmennaya-nodes --cluster-name $CLUSTER_NAME --format=json | jq -r '.status'
+    - echo "Node group создана успешно"
 
 # ЭТАП 3: УСТАНОВКА ARGO CD
 install_argocd:
@@ -84,7 +84,7 @@ install_argocd:
     - kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
     - kubectl wait --for=condition=available deployment/argocd-server -n argocd --timeout=600s
     - |
-      echo "🔐 Обновление пароля ArgoCD..."
+      echo "Обновление пароля ArgoCD..."
       kubectl -n argocd patch secret argocd-initial-admin-secret \
         --type merge \
         -p '{"stringData": {"password": "'"$ARGOCD_ADMIN_PASSWORD"'"}}'
@@ -92,7 +92,7 @@ install_argocd:
       kubectl patch svc argocd-server -n argocd \
         --type merge \
         -p '{"spec": {"type": "'"LoadBalancer"'"}}'
-    - echo "✅ ArgoCD установлен"
+    - echo "ArgoCD установлен"
 
 # ЭТАП 4: ПОЛУЧЕНИЕ ИНФОРМАЦИИ О ARGO CD
 argocd_info:
@@ -101,17 +101,20 @@ argocd_info:
   dependencies:
     - install_argocd
   script:
+    - echo "Ожидание назначения внешнего IP..."
     - |
-      echo "⏳ Ожидание назначения внешнего IP..."
-      until ARGOCD_IP=$(kubectl get svc argocd-server -n argocd -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null) && [ -n "$ARGOCD_IP" ]; do
-        sleep 10
-        echo "⏱️  Все еще ждем IP..."
+      ARGOCD_IP=""
+      while [ -z "$ARGOCD_IP" ]; do
+        ARGOCD_IP=$(kubectl get svc argocd-server -n argocd -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null)
+        if [ -z "$ARGOCD_IP" ]; then
+          sleep 10
+          echo "Все еще ждем IP..."
+        fi
       done
-    - echo "🎉 ARGO CD УСТАНОВЛЕН УСПЕШНО"
-    - echo "🌐 ArgoCD доступен по адресу: https://$ARGOCD_IP"
-    - echo "👤 Логин: admin"
-    - echo "🔑 Пароль: установлен из переменной GitLab (замаскирован)"
-    # СОХРАНЯЕМ ССЫЛКУ В АРТЕФАКТ
+    - echo "ARGO CD УСТАНОВЛЕН УСПЕШНО"
+    - echo "ArgoCD доступен по адресу: https://$ARGOCD_IP"
+    - echo "Логин: admin"
+    - echo "Пароль: установлен из переменной GitLab"
     - echo "https://$ARGOCD_IP" > argocd_url.txt
   artifacts:
     paths:
@@ -125,6 +128,6 @@ destroy_k8s_cluster:
   stage: manual_destroy
   script:
     - yc managed-kubernetes cluster delete $CLUSTER_NAME --async
-    - echo "🗑️  Кластер помечен на удаление"
+    - echo "Кластер помечен на удаление"
   when: manual
   allow_failure: false
