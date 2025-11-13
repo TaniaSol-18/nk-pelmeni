@@ -11,7 +11,7 @@ variables:
 
 .setup_yc_template:
   before_script:
-    - apk update && apk add --no-cache curl
+    - apk update && apk add --no-cache curl bash
     - curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash
     - export PATH=$PATH:/root/yandex-cloud/bin
     - yc config set folder-id $FOLDER_ID
