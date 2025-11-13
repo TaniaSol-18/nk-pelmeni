@@ -13,7 +13,7 @@ variables:
 create_k8s_cluster:
   stage: cluster_create
   image:
-    name: cr.yandex/yc/yandex-cloud-cli:0.109.0
+    name: bydan/yandex-cli:0.131.1
     entrypoint: [""]
   before_script:
     - yc config set folder-id $FOLDER_ID
