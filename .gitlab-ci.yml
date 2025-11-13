@@ -50,67 +50,67 @@ create_k8s_cluster:
     when: on_success
     expire_in: 1 hour
 
-# ЭТАП 2: СОЗДАНИЕ УЗЛОВ + ПРОВЕРКА
-create_node_group:
-  extends: .setup_yc_template
-  stage: node_group_create
-  dependencies:
-    - create_k8s_cluster
-  script:
-    - |
-      yc managed-kubernetes node-group create \
-        --name pelmennaya-nodes \
-        --cluster-name $CLUSTER_NAME \
-        --fixed-scale size=2 \
-        --network-interface subnets=default-ru-central1-a,ipv4-address=auto \
-        --memory 4G \
-        --cores 2 \
-        --core-fraction 100 \
-        --disk-type network-ssd \
-        --disk-size 30G \
-        --preemptible
-    # ПРОВЕРКА ЧТО NODE GROUP СОЗДАНА
-    - yc managed-kubernetes node-group get pelmennaya-nodes --cluster-name $CLUSTER_NAME --format=json | jq -r '.status'
-    - echo "Node group создана успешно"
+# # ЭТАП 2: СОЗДАНИЕ УЗЛОВ + ПРОВЕРКА
+# create_node_group:
+#   extends: .setup_yc_template
+#   stage: node_group_create
+#   dependencies:
+#     - create_k8s_cluster
+#   script:
+#     - |
+#       yc managed-kubernetes node-group create \
+#         --name pelmennaya-nodes \
+#         --cluster-name $CLUSTER_NAME \
+#         --fixed-scale size=2 \
+#         --network-interface subnets=default-ru-central1-a,ipv4-address=auto \
+#         --memory 4G \
+#         --cores 2 \
+#         --core-fraction 100 \
+#         --disk-type network-ssd \
+#         --disk-size 30G \
+#         --preemptible
+#     # ПРОВЕРКА ЧТО NODE GROUP СОЗДАНА
+#     - yc managed-kubernetes node-group get pelmennaya-nodes --cluster-name $CLUSTER_NAME --format=json | jq -r '.status'
+#     - echo "Node group создана успешно"
 
-# ЭТАП 3: УСТАНОВКА ARGO CD
-install_argocd:
-  extends: .setup_k8s_template
-  stage: argocd_install
-  dependencies:
-    - create_node_group
-  script:
-    - kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
-    - kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
-    - kubectl wait --for=condition=available deployment/argocd-server -n argocd --timeout=600s
-    - |
-      echo "Обновление пароля ArgoCD..."
-      kubectl -n argocd patch secret argocd-initial-admin-secret \
-        --type merge \
-        -p '{"stringData": {"password": "'"$ARGOCD_ADMIN_PASSWORD"'"}}'
-    - |
-      kubectl patch svc argocd-server -n argocd \
-        --type merge \
-        -p '{"spec": {"type": "'"LoadBalancer"'"}}'
-    - echo "ArgoCD установлен"
+# # ЭТАП 3: УСТАНОВКА ARGO CD
+# install_argocd:
+#   extends: .setup_k8s_template
+#   stage: argocd_install
+#   dependencies:
+#     - create_node_group
+#   script:
+#     - kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
+#     - kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+#     - kubectl wait --for=condition=available deployment/argocd-server -n argocd --timeout=600s
+#     - |
+#       echo "Обновление пароля ArgoCD..."
+#       kubectl -n argocd patch secret argocd-initial-admin-secret \
+#         --type merge \
+#         -p '{"stringData": {"password": "'"$ARGOCD_ADMIN_PASSWORD"'"}}'
+#     - |
+#       kubectl patch svc argocd-server -n argocd \
+#         --type merge \
+#         -p '{"spec": {"type": "'"LoadBalancer"'"}}'
+#     - echo "ArgoCD установлен"
 
-# ЭТАП 4: ПОЛУЧЕНИЕ ИНФОРМАЦИИ О ARGO CD
-argocd_info:
-  extends: .setup_k8s_template
-  stage: argocd_info
-  dependencies:
-    - install_argocd
-  script:
-    - echo "Ожидание назначения внешнего IP..."
-    - timeout 300 bash -c 'until kubectl get svc argocd-server -n argocd -o jsonpath="{.status.loadBalancer.ingress[0].ip}" 2>/dev/null | grep -q "."; do sleep 10; echo "⏱️  Ждем..."; done'
-    - export ARGOCD_IP=$(kubectl get svc argocd-server -n argocd -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
-    - echo "ARGO CD УСТАНОВЛЕН УСПЕШНО"
-    - echo "ArgoCD доступен по адресу: https://$ARGOCD_IP"
-    - echo "Логин: admin"
-    - echo "https://$ARGOCD_IP" > argocd_url.txt
-  artifacts:
-    paths:
-      - argocd_url.txt
+# # ЭТАП 4: ПОЛУЧЕНИЕ ИНФОРМАЦИИ О ARGO CD
+# argocd_info:
+#   extends: .setup_k8s_template
+#   stage: argocd_info
+#   dependencies:
+#     - install_argocd
+#   script:
+#     - echo "Ожидание назначения внешнего IP..."
+#     - timeout 300 bash -c 'until kubectl get svc argocd-server -n argocd -o jsonpath="{.status.loadBalancer.ingress[0].ip}" 2>/dev/null | grep -q "."; do sleep 10; echo "⏱️  Ждем..."; done'
+#     - export ARGOCD_IP=$(kubectl get svc argocd-server -n argocd -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+#     - echo "ARGO CD УСТАНОВЛЕН УСПЕШНО"
+#     - echo "ArgoCD доступен по адресу: https://$ARGOCD_IP"
+#     - echo "Логин: admin"
+#     - echo "https://$ARGOCD_IP" > argocd_url.txt
+#   artifacts:
+#     paths:
+#       - argocd_url.txt
 
 # ЭТАП 5: РУЧНОЕ УДАЛЕНИЕ КЛАСТЕРА
 destroy_k8s_cluster:
