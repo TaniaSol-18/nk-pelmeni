@@ -14,9 +14,14 @@ variables:
     - apk update && apk add --no-cache curl bash jq
     - curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash
     - export PATH=$PATH:/root/yandex-cloud/bin
-    - yc config set access-key-id $YC_ACCESS_KEY_ID
-    - yc config set secret-key $YC_SECRET_ACCESS_KEY
+    # GitLab автоматически создаст файл, мы просто используем путь к нему
+    - yc config set service-account-key $YC_SERVICE_ACCOUNT_KEY
     - yc config set folder-id $FOLDER_ID
+    # Отладка
+    - echo "Проверяем файл ключа:"
+    - ls -la $YC_SERVICE_ACCOUNT_KEY
+    - echo "Проверяем аутентификацию:"
+    - yc iam whoami
   image: alpine:3.18
 
 .setup_k8s_template:
