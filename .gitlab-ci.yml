@@ -14,30 +14,9 @@ variables:
     - apk update && apk add --no-cache curl bash jq
     - curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash
     - export PATH=$PATH:/root/yandex-cloud/bin
-    # ДЕТАЛЬНАЯ ОТЛАДКА
-    - echo "=== ДЕТАЛЬНАЯ ОТЛАДКА ==="
-    - echo "1. Проверяем файл ключа:"
-    - ls -la $YC_SERVICE_ACCOUNT_KEY
-    - echo "2. Содержимое файла (первые 300 символов):"
-    - head -c 300 $YC_SERVICE_ACCOUNT_KEY
-    - echo ""
-    - echo "3. Размер файла:"
-    - wc -c $YC_SERVICE_ACCOUNT_KEY
-    - echo "4. Проверяем валидность JSON:"
-    - cat $YC_SERVICE_ACCOUNT_KEY | jq . > /dev/null && echo "JSON валиден" || echo "JSON невалиден"
-    
-    # КОПИРУЕМ ФАЙЛ В ДРУГОЕ МЕСТО
-    - cp $YC_SERVICE_ACCOUNT_KEY /tmp/sa-key-copy.json
-    - chmod 600 /tmp/sa-key-copy.json
-    
-    - echo "5. Настраиваем YC конфиг:"
-    - yc config set service-account-key /tmp/sa-key-copy.json
+    - yc config set service-account-key $YC_SERVICE_ACCOUNT_KEY
     - yc config set folder-id $FOLDER_ID
-    
-    - echo "6. Проверяем конфигурацию:"
-    - yc config list
-    
-    - echo "7. Проверяем аутентификацию:"
+    - yc config set cloud-id b1g3jddf4nv5e9okle7p
     - yc iam whoami
   image: alpine:3.18
 
