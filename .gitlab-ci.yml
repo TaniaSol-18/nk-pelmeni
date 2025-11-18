@@ -14,21 +14,19 @@ variables:
     - apk update && apk add --no-cache curl bash jq
     - curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash
     - export PATH=$PATH:/root/yandex-cloud/bin
-    # Проверяем, что файл переменной существует и читаем
-    - echo "Проверяем файл ключа:"
-    - ls -la $YC_SERVICE_ACCOUNT_KEY
-    - echo "Содержимое файла (первые 500 символов):"
-    - head -c 500 $YC_SERVICE_ACCOUNT_KEY
-    - echo ""
-    # Проверяем валидность JSON
-    - cat $YC_SERVICE_ACCOUNT_KEY | jq . > /dev/null && echo "JSON валиден" || echo "JSON невалиден"
-    # Пытаемся использовать ключ
-    - yc config set service-account-key $YC_SERVICE_ACCOUNT_KEY
-    - yc config set folder-id $FOLDER_ID
-    - yc config set cloud-id b1g3jddf4nv5e9okle7p
-    - echo "Конфигурация YC:"
-    - yc config list
-    - echo "Проверяем аутентификацию:"
+    # НЕ используем yc config set! Вместо этого используем переменные окружения
+    - export YC_ACCESS_KEY_ID=$YC_ACCESS_KEY_ID
+    - export YC_SECRET_ACCESS_KEY=$YC_SECRET_ACCESS_KEY
+    - export YC_FOLDER_ID=$FOLDER_ID
+    - export YC_CLOUD_ID=b1g3jddf4nv5e9okle7p
+    
+    - echo "=== ПРОВЕРКА ПЕРЕМЕННЫХ ОКРУЖЕНИЯ ==="
+    - echo "YC_ACCESS_KEY_ID: ${YC_ACCESS_KEY_ID:0:10}..."
+    - echo "YC_SECRET_ACCESS_KEY: ${YC_SECRET_ACCESS_KEY:0:10}..."
+    - echo "YC_FOLDER_ID: $YC_FOLDER_ID"
+    - echo "YC_CLOUD_ID: $YC_CLOUD_ID"
+    
+    - echo "=== ПРОВЕРКА АУТЕНТИФИКАЦИИ ==="
     - yc iam whoami
   image: alpine:3.18
 
