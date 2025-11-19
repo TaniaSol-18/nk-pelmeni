@@ -21,7 +21,7 @@ create_k8s_cluster:
     - export YC_CLOUD_ID=$CLOUD_ID
     - echo "=== ПРОВЕРКА ==="
     - yc --version
-    - yc iam whoami
+    - yc iam whoami --debug
   script:
     - SA_ID=$(yc iam service-account get --name k8s-resources-sa --format json | jq -r '.id')
     - yc managed-kubernetes cluster create --name $CLUSTER_NAME --network-name default --public-ip --release-channel regular --version 1.32 --cluster-ipv4-range 10.112.0.0/16 --service-ipv4-range 10.96.0.0/16 --service-account-id $SA_ID --node-service-account-id $SA_ID --zone ru-central1-a --master-logging enabled=true,kube-apiserver-enabled=true
