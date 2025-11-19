@@ -28,11 +28,6 @@ variables:
     - yc iam whoami
   image: alpine:3.18
 
-.setup_k8s_template:
-  image: alpine/k8s:1.32.0
-  before_script:
-    - export KUBECONFIG=$KUBECONFIG
-
 # ЭТАП 1: СОЗДАНИЕ КЛАСТЕРА
 create_k8s_cluster:
   extends: .setup_yc_template
@@ -63,7 +58,7 @@ create_node_group:
     - yc managed-kubernetes node-group get pelmennaya-nodes --cluster-name $CLUSTER_NAME --format=json | jq -r '.status'
     - echo "Node group создана успешно"
 
-# ЭТАП 5: УДАЛЕНИЕ КЛАСТЕРА
+# ЭТАП 3: УДАЛЕНИЕ КЛАСТЕРА
 destroy_k8s_cluster:
   extends: .setup_yc_template
   stage: manual_destroy
