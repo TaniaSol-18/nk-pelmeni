@@ -14,18 +14,10 @@ variables:
     - apk update && apk add --no-cache curl bash jq
     - curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash
     - export PATH=$PATH:/root/yandex-cloud/bin
-    # НЕ используем yc config set! Вместо этого используем переменные окружения
     - export YC_ACCESS_KEY_ID=$YC_ACCESS_KEY_ID
     - export YC_SECRET_ACCESS_KEY=$YC_SECRET_ACCESS_KEY
     - export YC_FOLDER_ID=$FOLDER_ID
-    - export YC_CLOUD_ID=b1g3jddf4nv5e9okle7p
-    
-    - echo "=== ПРОВЕРКА ПЕРЕМЕННЫХ ОКРУЖЕНИЯ ==="
-    - echo "YC_ACCESS_KEY_ID: ${YC_ACCESS_KEY_ID:0:10}..."
-    - echo "YC_SECRET_ACCESS_KEY: ${YC_SECRET_ACCESS_KEY:0:10}..."
-    - echo "YC_FOLDER_ID: $YC_FOLDER_ID"
-    - echo "YC_CLOUD_ID: $YC_CLOUD_ID"
-    
+    - export YC_CLOUD_ID=$CLOUD_ID
     - echo "=== ПРОВЕРКА АУТЕНТИФИКАЦИИ ==="
     - yc iam whoami
   image: alpine:3.18
@@ -35,7 +27,7 @@ variables:
   before_script:
     - export KUBECONFIG=$KUBECONFIG
 
-# ЭТАП 1: СОЗДАНИЕ КЛАСТЕРА + ПРОВЕРКА
+# ЭТАП 1: СОЗДАНИЕ КЛАСТЕРА
 create_k8s_cluster:
   extends: .setup_yc_template
   stage: cluster_create
@@ -57,13 +49,16 @@ create_k8s_cluster:
     - yc managed-kubernetes cluster get-credentials $CLUSTER_NAME --external --kubeconfig $KUBECONFIG
     - yc managed-kubernetes cluster get $CLUSTER_NAME --format=json | jq -r '.status'
     - echo "K8s кластер создан успешно"
+    # Сохраняем kubeconfig в отдельный файл для удобства
+    - cp $KUBECONFIG /tmp/kubeconfig.yaml
   artifacts:
     paths:
       - $KUBECONFIG
+      - /tmp/kubeconfig.yaml
     when: on_success
-    expire_in: 1 hour
+    expire_in: 4 weeks  # ← Увеличили до 4 недель
 
-# ЭТАП 2: СОЗДАНИЕ УЗЛОВ + ПРОВЕРКА
+# ЭТАП 2: СОЗДАНИЕ УЗЛОВ
 create_node_group:
   extends: .setup_yc_template
   stage: node_group_create
@@ -88,47 +83,52 @@ create_node_group:
     - echo "Node group создана успешно"
 
 # ЭТАП 3: УСТАНОВКА ARGO CD
-# install_argocd:
-#   extends: .setup_k8s_template
-#   stage: argocd_install
-#   dependencies:
-#     - create_node_group
-#   script:
-#     - kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
-#     - kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
-#     - kubectl wait --for=condition=available deployment/argocd-server -n argocd --timeout=600s
-#     - |
-#       echo "Обновление пароля ArgoCD..."
-#       kubectl -n argocd patch secret argocd-initial-admin-secret \
-#         --type merge \
-#         -p '{"stringData": {"password": "'"$ARGOCD_ADMIN_PASSWORD"'"}}'
-#     - |
-#       kubectl patch svc argocd-server -n argocd \
-#         --type merge \
-#         -p '{"spec": {"type": "'"LoadBalancer"'"}}'
-#     - echo "ArgoCD установлен"
+install_argocd:
+  extends: .setup_k8s_template
+  stage: argocd_install
+  dependencies:
+    - create_node_group
+  script:
+    - kubectl create namespace argocd
+    - kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+    - kubectl wait --for=condition=available deployment/argocd-server -n argocd --timeout=600s
+    - |
+      kubectl -n argocd patch secret argocd-initial-admin-secret \
+        --type merge \
+        -p '{"stringData": {"password": "'"$ARGOCD_ADMIN_PASSWORD"'"}}'
+    - |
+      kubectl patch svc argocd-server -n argocd \
+        --type merge \
+        -p '{"spec": {"type": "LoadBalancer"}}'
+    - echo "ArgoCD установлен"
 
-# # ЭТАП 4: ПОЛУЧЕНИЕ ИНФОРМАЦИИ О ARGO CD
-# argocd_info:
-#   extends: .setup_k8s_template
-#   stage: argocd_info
-#   dependencies:
-#     - install_argocd
-#   script:
-#     - echo "Ожидание назначения внешнего IP..."
-#     - timeout 300 bash -c 'until kubectl get svc argocd-server -n argocd -o jsonpath="{.status.loadBalancer.ingress[0].ip}" 2>/dev/null | grep -q "."; do sleep 10; echo "Ждем..."; done'
-#     - export ARGOCD_IP=$(kubectl get svc argocd-server -n argocd -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
-#     - echo "ARGO CD УСТАНОВЛЕН УСПЕШНО"
-#     - echo "ArgoCD доступен по адресу: https://$ARGOCD_IP"
-#     - echo "Логин: admin"
-#     - echo "https://$ARGOCD_IP" > argocd_url.txt
-#   artifacts:
-#     paths:
-#       - argocd_url.txt
-#     when: on_success
-#     expire_in: 1 week
+# ЭТАП 4: ИНФОРМАЦИЯ О ARGO CD
+argocd_info:
+  extends: .setup_k8s_template
+  stage: argocd_info
+  dependencies:
+    - install_argocd
+  script:
+    - echo "Ожидание назначения внешнего IP..."
+    - timeout 600 bash -c 'until kubectl get svc argocd-server -n argocd -o jsonpath="{.status.loadBalancer.ingress[0].ip}" 2>/dev/null | grep -q "."; do sleep 10; echo "Ждем..."; done'
+    - export ARGOCD_IP=$(kubectl get svc argocd-server -n argocd -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+    - echo "ARGO CD УСТАНОВЛЕН УСПЕШНО"
+    - echo "ArgoCD доступен по адресу: https://$ARGOCD_IP"
+    - echo "Логин: admin"
+    - echo "Пароль установлен из переменной ARGOCD_ADMIN_PASSWORD"
+    - echo "https://$ARGOCD_IP" > argocd_url.txt
+    # Сохраняем информацию о кластере
+    - kubectl cluster-info > cluster_info.txt
+    - echo "Кластер: $CLUSTER_NAME" >> cluster_info.txt
+    - echo "ArgoCD: https://$ARGOCD_IP" >> cluster_info.txt
+  artifacts:
+    paths:
+      - argocd_url.txt
+      - cluster_info.txt
+    when: on_success
+    expire_in: 4 weeks  # ← Увеличили до 4 недель
 
-# ЭТАП 5: РУЧНОЕ УДАЛЕНИЕ КЛАСТЕРА
+# ЭТАП 5: УДАЛЕНИЕ КЛАСТЕРА
 destroy_k8s_cluster:
   extends: .setup_yc_template
   stage: manual_destroy
