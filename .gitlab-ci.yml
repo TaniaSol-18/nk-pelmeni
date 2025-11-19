@@ -109,15 +109,25 @@ argocd_info:
   dependencies:
     - install_argocd
   script:
-    - echo "Ожидание назначения внешнего IP..."
-    - timeout 600 bash -c 'until kubectl get svc argocd-server -n argocd -o jsonpath="{.status.loadBalancer.ingress[0].ip}" 2>/dev/null | grep -q "."; do sleep 10; echo "Ждем..."; done'
-    - export ARGOCD_IP=$(kubectl get svc argocd-server -n argocd -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
-    - echo "ARGO CD УСТАНОВЛЕН УСПЕШНО"
-    - echo "ArgoCD доступен по адресу: https://$ARGOCD_IP"
-    - echo "Логин: admin"
-    - echo "Пароль установлен из переменной ARGOCD_ADMIN_PASSWORD"
+    - |
+      echo "Ожидание назначения внешнего IP..."
+      # Простой цикл ожидания вместо timeout
+      for i in {1..60}; do
+        IP=$(kubectl get svc argocd-server -n argocd -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null)
+        if [ -n "$IP" ]; then
+          echo "IP найден: $IP"
+          break
+        fi
+        echo "Ждем... ($i/60)"
+        sleep 10
+      done
+    - |
+      export ARGOCD_IP=$(kubectl get svc argocd-server -n argocd -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+      echo "ARGO CD УСТАНОВЛЕН УСПЕШНО"
+      echo "ArgoCD доступен по адресу: https://$ARGOCD_IP"
+      echo "Логин: admin"
+      echo "Пароль установлен из переменной ARGOCD_ADMIN_PASSWORD"
     - echo "https://$ARGOCD_IP" > argocd_url.txt
-    # Сохраняем информацию о кластере
     - kubectl cluster-info > cluster_info.txt
     - echo "Кластер: $CLUSTER_NAME" >> cluster_info.txt
     - echo "ArgoCD: https://$ARGOCD_IP" >> cluster_info.txt
@@ -126,7 +136,7 @@ argocd_info:
       - argocd_url.txt
       - cluster_info.txt
     when: on_success
-    expire_in: 4 weeks  # ← Увеличили до 4 недель
+    expire_in: 4 weeks
 
 # ЭТАП 5: УДАЛЕНИЕ КЛАСТЕРА
 destroy_k8s_cluster:
