@@ -109,24 +109,13 @@ argocd_info:
   dependencies:
     - install_argocd
   script:
-    - |
-      echo "Ожидание назначения внешнего IP..."
-      # Простой цикл ожидания вместо timeout
-      for i in {1..60}; do
-        IP=$(kubectl get svc argocd-server -n argocd -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null)
-        if [ -n "$IP" ]; then
-          echo "IP найден: $IP"
-          break
-        fi
-        echo "Ждем... ($i/60)"
-        sleep 10
-      done
-    - |
-      export ARGOCD_IP=$(kubectl get svc argocd-server -n argocd -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
-      echo "ARGO CD УСТАНОВЛЕН УСПЕШНО"
-      echo "ArgoCD доступен по адресу: https://$ARGOCD_IP"
-      echo "Логин: admin"
-      echo "Пароль установлен из переменной ARGOCD_ADMIN_PASSWORD"
+    - echo "Ожидание назначения внешнего IP..."
+    - sleep 60
+    - export ARGOCD_IP=$(kubectl get svc argocd-server -n argocd -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+    - echo "ARGO CD УСТАНОВЛЕН УСПЕШНО"
+    - echo "ArgoCD доступен по адресу: https://$ARGOCD_IP"
+    - echo "Логин: admin"
+    - echo "Пароль установлен из переменной ARGOCD_ADMIN_PASSWORD"
     - echo "https://$ARGOCD_IP" > argocd_url.txt
     - kubectl cluster-info > cluster_info.txt
     - echo "Кластер: $CLUSTER_NAME" >> cluster_info.txt
