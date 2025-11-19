@@ -19,28 +19,17 @@ create_k8s_cluster:
     - export YC_SECRET_ACCESS_KEY=$YC_SECRET_ACCESS_KEY
     - export YC_FOLDER_ID=$FOLDER_ID
     - export YC_CLOUD_ID=$CLOUD_ID
-    - echo "=== ПРОВЕРКА ПЕРЕМЕННЫХ ==="
-    - echo "FOLDER_ID: $FOLDER_ID"
-    - echo "CLOUD_ID: $CLOUD_ID"
-    - echo "ACCESS_KEY: ${YC_ACCESS_KEY_ID:0:10}..."
-    - echo "=== ПРОВЕРКА ВЕРСИИ YC ==="
+    - echo "=== ПРОВЕРКА ==="
     - yc --version
-    - echo "=== ПРОВЕРКА КОНФИГУРАЦИИ ==="
-    - yc config list
-    - echo "=== ПРОВЕРКА АУТЕНТИФИКАЦИИ ==="
     - yc iam whoami
   script:
     - SA_ID=$(yc iam service-account get --name k8s-resources-sa --format json | jq -r '.id')
     - yc managed-kubernetes cluster create --name $CLUSTER_NAME --network-name default --public-ip --release-channel regular --version 1.32 --cluster-ipv4-range 10.112.0.0/16 --service-ipv4-range 10.96.0.0/16 --service-account-id $SA_ID --node-service-account-id $SA_ID --zone ru-central1-a --master-logging enabled=true,kube-apiserver-enabled=true
     - yc managed-kubernetes cluster get-credentials $CLUSTER_NAME --external --kubeconfig $KUBECONFIG
-    - yc managed-kubernetes cluster get $CLUSTER_NAME --format=json | jq -r '.status'
     - echo "K8s кластер создан успешно"
-    - cp $KUBECONFIG /tmp/kubeconfig.yaml
   artifacts:
     paths:
       - $KUBECONFIG
-      - /tmp/kubeconfig.yaml
-    when: on_success
     expire_in: 4 weeks
 
 # ЭТАП 2: СОЗДАНИЕ УЗЛОВ
@@ -57,20 +46,9 @@ create_node_group:
     - export YC_SECRET_ACCESS_KEY=$YC_SECRET_ACCESS_KEY
     - export YC_FOLDER_ID=$FOLDER_ID
     - export YC_CLOUD_ID=$CLOUD_ID
-    - echo "=== ПРОВЕРКА ПЕРЕМЕННЫХ ==="
-    - echo "FOLDER_ID: $FOLDER_ID"
-    - echo "CLOUD_ID: $CLOUD_ID"
-    - echo "ACCESS_KEY: ${YC_ACCESS_KEY_ID:0:10}..."
-    - echo "=== ПРОВЕРКА ВЕРСИИ YC ==="
-    - yc --version
-    - echo "=== ПРОВЕРКА КОНФИГУРАЦИИ ==="
-    - yc config list
-    - echo "=== ПРОВЕРКА АУТЕНТИФИКАЦИИ ==="
-    - yc iam whoami
   script:
     - SA_ID=$(yc iam service-account get --name k8s-resources-sa --format json | jq -r '.id')
     - yc managed-kubernetes node-group create --name pelmennaya-nodes --cluster-name $CLUSTER_NAME --fixed-scale size=2 --network-interface subnets=default-ru-central1-a,ipv4-address=auto --memory 4G --cores 2 --core-fraction 100 --disk-type network-ssd --disk-size 30G --preemptible --service-account-id $SA_ID
-    - yc managed-kubernetes node-group get pelmennaya-nodes --cluster-name $CLUSTER_NAME --format=json | jq -r '.status'
     - echo "Node group создана успешно"
 
 # ЭТАП 3: УДАЛЕНИЕ КЛАСТЕРА
@@ -85,18 +63,7 @@ destroy_k8s_cluster:
     - export YC_SECRET_ACCESS_KEY=$YC_SECRET_ACCESS_KEY
     - export YC_FOLDER_ID=$FOLDER_ID
     - export YC_CLOUD_ID=$CLOUD_ID
-    - echo "=== ПРОВЕРКА ПЕРЕМЕННЫХ ==="
-    - echo "FOLDER_ID: $FOLDER_ID"
-    - echo "CLOUD_ID: $CLOUD_ID"
-    - echo "ACCESS_KEY: ${YC_ACCESS_KEY_ID:0:10}..."
-    - echo "=== ПРОВЕРКА ВЕРСИИ YC ==="
-    - yc --version
-    - echo "=== ПРОВЕРКА КОНФИГУРАЦИИ ==="
-    - yc config list
-    - echo "=== ПРОВЕРКА АУТЕНТИФИКАЦИИ ==="
-    - yc iam whoami
   script:
     - yc managed-kubernetes cluster delete $CLUSTER_NAME --async
     - echo "Кластер помечен на удаление"
   when: manual
-  allow_failure: false
