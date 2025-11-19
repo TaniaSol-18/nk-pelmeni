@@ -10,18 +10,19 @@ variables:
 # ЭТАП 1: СОЗДАНИЕ КЛАСТЕРА
 create_k8s_cluster:
   stage: cluster_create
-  image: alpine:3.18
+  image: cr.yandex/yc/yandex-cloud-cli:0.175.0  # Конкретная версия из логов
   before_script:
-    - apk update && apk add --no-cache curl bash jq
-    - curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash
-    - export PATH=$PATH:/root/yandex-cloud/bin
-    - export YC_ACCESS_KEY_ID=$YC_ACCESS_KEY_ID
-    - export YC_SECRET_ACCESS_KEY=$YC_SECRET_ACCESS_KEY
-    - export YC_FOLDER_ID=$FOLDER_ID
-    - export YC_CLOUD_ID=$CLOUD_ID
-    - echo "=== ПРОВЕРКА ==="
-    - yc --version
-    - yc iam whoami --debug
+    - echo "=== НАСТРОЙКА YC (СТАТИЧЕСКИЕ КЛЮЧИ) ==="
+    - unset YC_IAM_TOKEN  # Явно удаляем IAM токен
+    - yc config profile create gitlab-ci
+    - yc config set access-key $YC_ACCESS_KEY_ID
+    - yc config set secret-key $YC_SECRET_ACCESS_KEY
+    - yc config set folder-id $FOLDER_ID
+    - yc config set cloud-id $CLOUD_ID
+    - echo "=== ПРОВЕРКА КОНФИГА ==="
+    - yc config list
+    - echo "=== ПРОВЕРКА АУТЕНТИФИКАЦИИ ==="
+    - yc iam whoami
   script:
     - SA_ID=$(yc iam service-account get --name k8s-resources-sa --format json | jq -r '.id')
     - yc managed-kubernetes cluster create --name $CLUSTER_NAME --network-name default --public-ip --release-channel regular --version 1.32 --cluster-ipv4-range 10.112.0.0/16 --service-ipv4-range 10.96.0.0/16 --service-account-id $SA_ID --node-service-account-id $SA_ID --zone ru-central1-a --master-logging enabled=true,kube-apiserver-enabled=true
@@ -32,20 +33,19 @@ create_k8s_cluster:
       - $KUBECONFIG
     expire_in: 4 weeks
 
-# ЭТАП 2: СОЗДАНИЕ УЗЛОВ
+# ЭТАП 2: СОЗДАНИЕ УЗЛОВ  
 create_node_group:
   stage: node_group_create
-  image: alpine:3.18
+  image: cr.yandex/yc/yandex-cloud-cli:0.175.0
   dependencies:
     - create_k8s_cluster
   before_script:
-    - apk update && apk add --no-cache curl bash jq
-    - curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash
-    - export PATH=$PATH:/root/yandex-cloud/bin
-    - export YC_ACCESS_KEY_ID=$YC_ACCESS_KEY_ID
-    - export YC_SECRET_ACCESS_KEY=$YC_SECRET_ACCESS_KEY
-    - export YC_FOLDER_ID=$FOLDER_ID
-    - export YC_CLOUD_ID=$CLOUD_ID
+    - unset YC_IAM_TOKEN
+    - yc config profile create gitlab-ci
+    - yc config set access-key $YC_ACCESS_KEY_ID
+    - yc config set secret-key $YC_SECRET_ACCESS_KEY
+    - yc config set folder-id $FOLDER_ID
+    - yc config set cloud-id $CLOUD_ID
   script:
     - SA_ID=$(yc iam service-account get --name k8s-resources-sa --format json | jq -r '.id')
     - yc managed-kubernetes node-group create --name pelmennaya-nodes --cluster-name $CLUSTER_NAME --fixed-scale size=2 --network-interface subnets=default-ru-central1-a,ipv4-address=auto --memory 4G --cores 2 --core-fraction 100 --disk-type network-ssd --disk-size 30G --preemptible --service-account-id $SA_ID
@@ -54,15 +54,14 @@ create_node_group:
 # ЭТАП 3: УДАЛЕНИЕ КЛАСТЕРА
 destroy_k8s_cluster:
   stage: manual_destroy
-  image: alpine:3.18
+  image: cr.yandex/yc/yandex-cloud-cli:0.175.0
   before_script:
-    - apk update && apk add --no-cache curl bash jq
-    - curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash
-    - export PATH=$PATH:/root/yandex-cloud/bin
-    - export YC_ACCESS_KEY_ID=$YC_ACCESS_KEY_ID
-    - export YC_SECRET_ACCESS_KEY=$YC_SECRET_ACCESS_KEY
-    - export YC_FOLDER_ID=$FOLDER_ID
-    - export YC_CLOUD_ID=$CLOUD_ID
+    - unset YC_IAM_TOKEN
+    - yc config profile create gitlab-ci  
+    - yc config set access-key $YC_ACCESS_KEY_ID
+    - yc config set secret-key $YC_SECRET_ACCESS_KEY
+    - yc config set folder-id $FOLDER_ID
+    - yc config set cloud-id $CLOUD_ID
   script:
     - yc managed-kubernetes cluster delete $CLUSTER_NAME --async
     - echo "Кластер помечен на удаление"
