@@ -1,68 +1,96 @@
 stages:
-  - cluster_create
-  - node_group_create
-  - manual_destroy
+  - build
+  - test
+  - deploy
 
 variables:
-  CLUSTER_NAME: "pelmennaya-cluster"
-  KUBECONFIG: "/tmp/kubeconfig"
+  K8S_NAMESPACE: "pelmennaya"
 
-# ЭТАП 1: СОЗДАНИЕ КЛАСТЕРА
-create_k8s_cluster:
-  stage: cluster_create
-  image: cr.yandex/yc/yandex-cloud-cli:0.175.0  # Конкретная версия из логов
-  before_script:
-    - echo "=== НАСТРОЙКА YC (СТАТИЧЕСКИЕ КЛЮЧИ) ==="
-    - unset YC_IAM_TOKEN  # Явно удаляем IAM токен
-    - yc config profile create gitlab-ci
-    - yc config set access-key $YC_ACCESS_KEY_ID
-    - yc config set secret-key $YC_SECRET_ACCESS_KEY
-    - yc config set folder-id $FOLDER_ID
-    - yc config set cloud-id $CLOUD_ID
-    - echo "=== ПРОВЕРКА КОНФИГА ==="
-    - yc config list
-    - echo "=== ПРОВЕРКА АУТЕНТИФИКАЦИИ ==="
-    - yc iam whoami
+# ЭТАП 1: СБОРКА БЭКЕНДА
+build_backend:
+  stage: build
+  image: golang:1.21
   script:
-    - SA_ID=$(yc iam service-account get --name k8s-resources-sa --format json | jq -r '.id')
-    - yc managed-kubernetes cluster create --name $CLUSTER_NAME --network-name default --public-ip --release-channel regular --version 1.32 --cluster-ipv4-range 10.112.0.0/16 --service-ipv4-range 10.96.0.0/16 --service-account-id $SA_ID --node-service-account-id $SA_ID --zone ru-central1-a --master-logging enabled=true,kube-apiserver-enabled=true
-    - yc managed-kubernetes cluster get-credentials $CLUSTER_NAME --external --kubeconfig $KUBECONFIG
-    - echo "K8s кластер создан успешно"
+    - echo "=== СБОРКА БЭКЕНДА ==="
+    - cd backend
+    - go mod download
+    - go build -o pelmennaya-app
+    - echo "Бэкенд собран успешно"
   artifacts:
     paths:
-      - $KUBECONFIG
-    expire_in: 4 weeks
+      - backend/pelmennaya-app
+    expire_in: 1 hour
 
-# ЭТАП 2: СОЗДАНИЕ УЗЛОВ  
-create_node_group:
-  stage: node_group_create
-  image: cr.yandex/yc/yandex-cloud-cli:0.175.0
-  dependencies:
-    - create_k8s_cluster
-  before_script:
-    - unset YC_IAM_TOKEN
-    - yc config profile create gitlab-ci
-    - yc config set access-key $YC_ACCESS_KEY_ID
-    - yc config set secret-key $YC_SECRET_ACCESS_KEY
-    - yc config set folder-id $FOLDER_ID
-    - yc config set cloud-id $CLOUD_ID
+# ЭТАП 2: ПОДГОТОВКА ФРОНТЕНДА
+build_frontend:
+  stage: build
+  image: node:18
   script:
-    - SA_ID=$(yc iam service-account get --name k8s-resources-sa --format json | jq -r '.id')
-    - yc managed-kubernetes node-group create --name pelmennaya-nodes --cluster-name $CLUSTER_NAME --fixed-scale size=2 --network-interface subnets=default-ru-central1-a,ipv4-address=auto --memory 4G --cores 2 --core-fraction 100 --disk-type network-ssd --disk-size 30G --preemptible --service-account-id $SA_ID
-    - echo "Node group создана успешно"
+    - echo "=== ПОДГОТОВКА ФРОНТЕНДА ==="
+    - cd frontend
+    - npm install
+    - echo "Фронтенд готов"
+  artifacts:
+    paths:
+      - frontend/
+    expire_in: 1 hour
 
-# ЭТАП 3: УДАЛЕНИЕ КЛАСТЕРА
-destroy_k8s_cluster:
-  stage: manual_destroy
-  image: cr.yandex/yc/yandex-cloud-cli:0.175.0
-  before_script:
-    - unset YC_IAM_TOKEN
-    - yc config profile create gitlab-ci  
-    - yc config set access-key $YC_ACCESS_KEY_ID
-    - yc config set secret-key $YC_SECRET_ACCESS_KEY
-    - yc config set folder-id $FOLDER_ID
-    - yc config set cloud-id $CLOUD_ID
+# ЭТАП 3: ТЕСТИРОВАНИЕ
+test_backend:
+  stage: test
+  image: golang:1.21
   script:
-    - yc managed-kubernetes cluster delete $CLUSTER_NAME --async
-    - echo "Кластер помечен на удаление"
+    - echo "=== ТЕСТИРОВАНИЕ БЭКЕНДА ==="
+    - cd backend
+    - go test -v ./...
+    - echo "Тесты пройдены успешно"
+
+# ЭТАП 4: ДЕПЛОЙ В KUBERNETES
+deploy_to_k8s:
+  stage: deploy
+  image: alpine/k8s:1.30.0
+  before_script:
+    - echo "=== НАСТРОЙКА ДОСТУПА К КЛАСТЕРУ ==="
+    - mkdir -p /root/.kube
+    - echo "$KUBECONFIG_BASE64" | base64 -d > /root/.kube/config
+    - kubectl cluster-info
+    - kubectl get nodes
+  script:
+    - echo "=== ДЕПЛОЙ ПРИЛОЖЕНИЯ ==="
+    - kubectl apply -f kubernetes/namespace.yaml
+    - kubectl apply -f kubernetes/backend/
+    - kubectl apply -f kubernetes/frontend/
+    - kubectl apply -f kubernetes/ingress.yaml
+    
+    - echo "=== ПРОВЕРКА ДЕПЛОЯ ==="
+    - kubectl get pods,svc,ingress -n $K8S_NAMESPACE
+    - echo "Приложение успешно развернуто!"
+  environment:
+    name: production
+    url: http://158.160.125.90
+
+# ЭТАП 5: ОСТАНОВКА ПРИЛОЖЕНИЯ (РУЧНОЙ)
+stop_app:
+  stage: deploy
+  image: alpine/k8s:1.30.0
+  before_script:
+    - mkdir -p /root/.kube
+    - echo "$KUBECONFIG_BASE64" | base64 -d > /root/.kube/config
+  script:
+    - echo "=== ОСТАНОВКА ПРИЛОЖЕНИЯ ==="
+    - kubectl scale deployment --replicas=0 --all -n $K8S_NAMESPACE
+    - echo "Приложение остановлено"
+  when: manual
+
+# ЭТАП 6: ЗАПУСК ПРИЛОЖЕНИЯ (РУЧНОЙ)
+start_app:
+  stage: deploy
+  image: alpine/k8s:1.30.0
+  before_script:
+    - mkdir -p /root/.kube
+    - echo "$KUBECONFIG_BASE64" | base64 -d > /root/.kube/config
+  script:
+    - echo "=== ЗАПУСК ПРИЛОЖЕНИЯ ==="
+    - kubectl scale deployment --replicas=2 --all -n $K8S_NAMESPACE
+    - echo "Приложение запущено"
   when: manual
