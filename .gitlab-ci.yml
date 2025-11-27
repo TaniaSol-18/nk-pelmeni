@@ -49,12 +49,12 @@ test_backend:
 deploy_to_k8s:
   stage: deploy
   image: alpine/k8s:1.30.0
-  before_script:
-    - mkdir -p ~/.kube
-    - echo "$KUBECONFIG_BASE64" | base64 -d > ~/.kube/config
+  # before_script:
+  #   - mkdir -p ~/.kube
+  #   - echo "$KUBECONFIG_BASE64" | base64 -d > ~/.kube/config
   script:
     # - echo "$KUBECONFIG_BASE64" | base64 -d > /tmp/my-kubeconfig
-    # - export KUBECONFIG=$KUBE_CONFIG
+    - export KUBECONFIG=$KUBE_CONFIG
     - kubectl -n pelmennaya get pods
     - echo "=== ПРОВЕРКА ДОСТУПА ==="
     - kubectl auth can-i create deployments -n pelmennaya
@@ -72,10 +72,11 @@ deploy_to_k8s:
 stop_app:
   stage: deploy
   image: alpine/k8s:1.30.0
-  before_script:
-    - mkdir -p /root/.kube
-    - echo "$KUBECONFIG_BASE64" | base64 -d > /root/.kube/config
+  # before_script:
+  #   - mkdir -p /root/.kube
+  #   - echo "$KUBECONFIG_BASE64" | base64 -d > /root/.kube/config
   script:
+    - export KUBECONFIG=$KUBE_CONFIG
     - echo "=== ОСТАНОВКА ПРИЛОЖЕНИЯ ==="
     - kubectl scale deployment --replicas=0 --all -n $K8S_NAMESPACE
     - echo "Приложение остановлено"
@@ -85,10 +86,11 @@ stop_app:
 start_app:
   stage: deploy
   image: alpine/k8s:1.30.0
-  before_script:
-    - mkdir -p /root/.kube
-    - echo "$KUBECONFIG_BASE64" | base64 -d > /root/.kube/config
+  # before_script:
+  #   - mkdir -p /root/.kube
+  #   - echo "$KUBECONFIG_BASE64" | base64 -d > /root/.kube/config
   script:
+    - export KUBECONFIG=$KUBE_CONFIG
     - echo "=== ЗАПУСК ПРИЛОЖЕНИЯ ==="
     - kubectl scale deployment --replicas=2 --all -n $K8S_NAMESPACE
     - echo "Приложение запущено"
