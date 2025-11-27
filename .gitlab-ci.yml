@@ -52,8 +52,8 @@ deploy_to_k8s:
   script:
     - mkdir -p /root/.kube
     - echo "$KUBECONFIG_BASE64" | base64 -d > /root/.kube/config
+    - export KUBECONFIG=/root/.kube/config   # Явно устанавливаем переменную окружения
     - echo "=== ДЕПЛОЙ ПРИЛОЖЕНИЯ ==="
-    # Namespace создан заранее, применяем только приложение
     - kubectl apply -f kubernetes/backend/
     - kubectl apply -f kubernetes/frontend/
     - kubectl apply -f kubernetes/ingress.yaml
