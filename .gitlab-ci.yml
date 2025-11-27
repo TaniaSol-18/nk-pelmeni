@@ -14,7 +14,7 @@ build_backend:
     - echo "=== СБОРКА БЭКЕНДА ==="
     - cd backend
     - go mod download
-    - go build -o pelmennaya-app
+    - go build -o pelmennaya-app ./cmd/api
     - echo "Бэкенд собран успешно"
   artifacts:
     paths:
