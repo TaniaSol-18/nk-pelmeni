@@ -53,7 +53,6 @@ deploy_to_k8s:
     - echo "=== НАСТРОЙКА ДОСТУПА К КЛАСТЕРУ ==="
     - mkdir -p /root/.kube
     - echo "$KUBECONFIG_BASE64" | base64 -d > /root/.kube/config
-    - kubectl cluster-info
   script:
     - echo "=== ПРОВЕРКА УЗЛОВ ==="
     - kubectl get nodes
