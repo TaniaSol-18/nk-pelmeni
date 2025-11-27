@@ -51,7 +51,8 @@ deploy_to_k8s:
   image: alpine/k8s:1.30.0
   script:
     - echo "$KUBECONFIG_BASE64" | base64 -d > /tmp/my-kubeconfig
-    - echo "$KUBECONFIG_BASE64" | base64 -d
+    - cat /tmp/my-kubeconfig
+    - kubectl --kubeconfig=/tmp/my-kubeconfig -n pelmennaya get pods
     - echo "=== ПРОВЕРКА ДОСТУПА ==="
     - kubectl --kubeconfig=/tmp/my-kubeconfig auth can-i create deployments -n pelmennaya
     - kubectl --kubeconfig=/tmp/my-kubeconfig auth can-i create services -n pelmennaya
