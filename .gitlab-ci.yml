@@ -49,18 +49,20 @@ test_backend:
 deploy_to_k8s:
   stage: deploy
   image: alpine/k8s:1.30.0
+  before_script:
+    - mkdir -p /root/.kube
+    - echo "$KUBECONFIG_BASE64" | base64 -d > /root/.kube/config
   script:
-    - echo "$KUBECONFIG_BASE64" | base64 -d > /tmp/my-kubeconfig
-    - export KUBECONFIG=$KUBE_CONFIG
+    # - echo "$KUBECONFIG_BASE64" | base64 -d > /tmp/my-kubeconfig
+    # - export KUBECONFIG=$KUBE_CONFIG
     - kubectl -n pelmennaya get pods
     - echo "=== ПРОВЕРКА ДОСТУПА ==="
     - kubectl auth can-i create deployments -n pelmennaya
-    - kubectl --kubeconfig=/tmp/my-kubeconfig auth can-i create deployments -n pelmennaya
-    - kubectl --kubeconfig=/tmp/my-kubeconfig auth can-i create services -n pelmennaya
+    - kubectl auth can-i create services -n pelmennaya
     - echo "=== ДЕПЛОЙ ПРИЛОЖЕНИЯ ==="
-    - kubectl --kubeconfig=/tmp/my-kubeconfig apply -f kubernetes/backend/
-    - kubectl --kubeconfig=/tmp/my-kubeconfig apply -f kubernetes/frontend/
-    - kubectl --kubeconfig=/tmp/my-kubeconfig apply -f kubernetes/ingress.yaml
+    - kubectl apply -f kubernetes/backend/
+    - kubectl apply -f kubernetes/frontend/
+    - kubectl apply -f kubernetes/ingress.yaml
     - echo "=== ДЕПЛОЙ ВЫПОЛНЕН ==="
   environment:
     name: production
