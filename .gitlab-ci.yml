@@ -50,8 +50,8 @@ deploy_to_k8s:
   stage: deploy
   image: alpine/k8s:1.30.0
   before_script:
-    - mkdir -p /root/.kube
-    - echo "$KUBECONFIG_BASE64" | base64 -d > /root/.kube/config
+    - mkdir -p ~/.kube
+    - echo "$KUBECONFIG_BASE64" | base64 -d > ~/.kube/config
   script:
     # - echo "$KUBECONFIG_BASE64" | base64 -d > /tmp/my-kubeconfig
     # - export KUBECONFIG=$KUBE_CONFIG
