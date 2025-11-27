@@ -54,13 +54,18 @@ deploy_to_k8s:
     - mkdir -p /root/.kube
     - echo "$KUBECONFIG_BASE64" | base64 -d > /root/.kube/config
     - kubectl cluster-info
-    - kubectl get nodes
   script:
+    - echo "=== ПРОВЕРКА УЗЛОВ ==="
+    - kubectl get nodes
     - echo "=== ДЕПЛОЙ ПРИЛОЖЕНИЯ ==="
     - kubectl apply -f kubernetes/namespace.yaml
     - kubectl apply -f kubernetes/backend/
     - kubectl apply -f kubernetes/frontend/
     - kubectl apply -f kubernetes/ingress.yaml
+    
+    - echo "=== ОЖИДАНИЕ ЗАПУСКА ПОДОВ ==="
+    - kubectl wait --for=condition=ready pod -l app=backend -n $K8S_NAMESPACE --timeout=300s
+    - kubectl wait --for=condition=ready pod -l app=frontend -n $K8S_NAMESPACE --timeout=300s
     
     - echo "=== ПРОВЕРКА ДЕПЛОЯ ==="
     - kubectl get pods,svc,ingress -n $K8S_NAMESPACE
