@@ -79,27 +79,16 @@ package_manifests:
 deploy_to_k8s:
   stage: deploy
   image: alpine/k8s:1.30.0
-  dependencies:
-    - package_manifests
-  before_script:
-    - echo "=== СОЗДАНИЕ SECRET ДЛЯ DOCKER REGISTRY ==="
-    - kubectl create secret docker-registry gitlab-registry \
-        --docker-server=$CI_REGISTRY \
-        --docker-username=$CI_REGISTRY_USER \
-        --docker-password=$CI_REGISTRY_PASSWORD \
-        --namespace=$K8S_NAMESPACE \
-        --dry-run=client -o yaml | kubectl apply -f -
   script:
     - export KUBECONFIG=$KUBE_CONFIG
-    - echo "=== ДЕПЛОЙ В KUBERNETES ==="
-    - kubectl apply -f kubernetes/backend/
-    - kubectl apply -f kubernetes/frontend/
-    - kubectl apply -f kubernetes/ingress.yaml
-    - echo "=== ПРОВЕРКА ДЕПЛОЯ ==="
+    
+    # Используем kubectl set image (самый простой способ)
+    - kubectl set image deployment/backend backend=$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHORT_SHA -n $K8S_NAMESPACE
+    - kubectl set image deployment/frontend frontend=$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHORT_SHA -n $K8S_NAMESPACE
+    
     - kubectl rollout status deployment/backend -n $K8S_NAMESPACE --timeout=300s
     - kubectl rollout status deployment/frontend -n $K8S_NAMESPACE --timeout=300s
     - kubectl get pods,svc,ingress -n $K8S_NAMESPACE
-    - echo "✅ Приложение успешно развернуто!"
   environment:
     name: production
     url: http://pelmen.solopenkov.ru
