@@ -1,6 +1,6 @@
 stages:
-  - build
   - test
+  - build
   - package
   - deploy
 
@@ -8,7 +8,18 @@ variables:
   K8S_NAMESPACE: "pelmennaya"
   DOCKER_TLS_CERTDIR: "/certs"
 
-# ЭТАП 1: СБОРКА ОБРАЗОВ ЧЕРЕЗ KANIKO
+# ЭТАП 1: ТЕСТИРОВАНИЕ
+test_backend:
+  stage: test
+  image: golang:1.21-alpine
+  script:
+    - echo "=== ТЕСТИРОВАНИЕ БЭКЕНДА ==="
+    - cd backend
+    - go mod download
+    - go test -v ./...
+    - echo "✅ Тесты пройдены успешно"
+
+# ЭТАП 2: СБОРКА ОБРАЗОВ ЧЕРЕЗ KANIKO
 build_backend:
   stage: build
   image:
@@ -39,17 +50,6 @@ build_frontend:
       --cache-ttl=24h
     - echo "✅ Образ фронтенда собран через Kaniko"
 
-# ЭТАП 2: ТЕСТИРОВАНИЕ
-test_backend:
-  stage: test
-  image: golang:1.21-alpine
-  script:
-    - echo "=== ТЕСТИРОВАНИЕ БЭКЕНДА ==="
-    - cd backend
-    - go mod download
-    - go test -v ./...
-    - echo "✅ Тесты пройдены успешно"
-
 # ЭТАП 3: ПОДГОТОВКА МАНИФЕСТОВ
 package_manifests:
   stage: package
@@ -72,7 +72,7 @@ package_manifests:
   artifacts:
     paths:
       - kubernetes/
-      - *.tar.gz
+      - kubernetes-manifests-*.tar.gz
     expire_in: 30 days
 
 # ЭТАП 4: ДЕПЛОЙ
