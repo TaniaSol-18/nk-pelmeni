@@ -15,15 +15,13 @@ spec:
       labels:
         app: backend
     spec:
+      imagePullSecrets:
+      - name: gitlab-registry
       containers:
       - name: backend
-        image: registry.gitlab.com/ваш-username/ваш-project/backend:latest  # Будет заменено в CI/CD
+        image: gitlab.praktikum-services.ru:5050/std-ext-011-14/nk-pelmeni/backend:${CI_COMMIT_SHORT_SHA}
         ports:
         - containerPort: 8081
-        # env можно убрать, т.к. в коде жестко прописан порт 8081
-        # env:
-        # - name: PORT
-        #   value: "8081"  # если решите сделать настраиваемым
         resources:
           requests:
             memory: "64Mi"
@@ -31,7 +29,6 @@ spec:
           limits:
             memory: "128Mi"
             cpu: "100m"
-        # Добавьте health check (TCP вместо HTTP, т.к. /health не возвращает тело)
         livenessProbe:
           tcpSocket:
             port: 8081
