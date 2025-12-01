@@ -3,13 +3,11 @@ kind: Service
 metadata:
   name: backend-service
   namespace: pelmennaya
-  labels:
-    app: backend
 spec:
   selector:
     app: backend
   ports:
   - port: 80
-    targetPort: 80
+    targetPort: 8081
     protocol: TCP
   type: ClusterIP

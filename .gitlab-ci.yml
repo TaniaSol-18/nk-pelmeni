@@ -1,97 +1,105 @@
 stages:
-  - build
   - test
+  - build
+  - package
   - deploy
 
 variables:
   K8S_NAMESPACE: "pelmennaya"
+  DOCKER_TLS_CERTDIR: "/certs"
 
-# ЭТАП 1: СБОРКА БЭКЕНДА
-build_backend:
-  stage: build
-  image: golang:1.21
-  script:
-    - echo "=== СБОРКА БЭКЕНДА ==="
-    - cd backend
-    - go mod download
-    - go build -o pelmennaya-app ./cmd/api
-    - echo "Бэкенд собран успешно"
-  artifacts:
-    paths:
-      - backend/pelmennaya-app
-    expire_in: 1 hour
-
-# ЭТАП 2: ПОДГОТОВКА ФРОНТЕНДА
-build_frontend:
-  stage: build
-  image: node:18
-  script:
-    - echo "=== ПОДГОТОВКА ФРОНТЕНДА ==="
-    - cd frontend
-    - npm install
-    - echo "Фронтенд готов"
-  artifacts:
-    paths:
-      - frontend/
-    expire_in: 1 hour
-
-# ЭТАП 3: ТЕСТИРОВАНИЕ
+# ЭТАП 1: ТЕСТИРОВАНИЕ
 test_backend:
   stage: test
-  image: golang:1.21
+  image: golang:1.21-alpine
   script:
     - echo "=== ТЕСТИРОВАНИЕ БЭКЕНДА ==="
     - cd backend
+    - go mod download
     - go test -v ./...
-    - echo "Тесты пройдены успешно"
+    - echo "✅ Тесты пройдены успешно"
 
-# ЭТАП 4: ДЕПЛОЙ В KUBERNETES
+# ЭТАП 2: СБОРКА ОБРАЗОВ ЧЕРЕЗ KANIKO
+build_backend:
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    entrypoint: [""]
+  script:
+    - echo "=== СБОРКА ОБРАЗА БЭКЕНДА ==="
+    - /kaniko/executor
+      --context "${CI_PROJECT_DIR}/backend"
+      --dockerfile "${CI_PROJECT_DIR}/backend/Dockerfile"
+      --destination "${CI_REGISTRY_IMAGE}/backend:${CI_COMMIT_SHORT_SHA}"
+      --cache=true
+      --cache-ttl=24h
+    - echo "✅ Образ бэкенда собран через Kaniko"
+
+build_frontend:
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    entrypoint: [""]
+  script:
+    - echo "=== СБОРКА ОБРАЗА ФРОНТЕНДА ==="
+    - /kaniko/executor
+      --context "${CI_PROJECT_DIR}/frontend"
+      --dockerfile "${CI_PROJECT_DIR}/frontend/Dockerfile"
+      --destination "${CI_REGISTRY_IMAGE}/frontend:${CI_COMMIT_SHORT_SHA}"
+      --cache=true
+      --cache-ttl=24h
+    - echo "✅ Образ фронтенда собран через Kaniko"
+
+# ЭТАП 3: ПОДГОТОВКА МАНИФЕСТОВ
+package_manifests:
+  stage: package
+  image: alpine:3.18
+  script:
+    - echo "=== ОБНОВЛЕНИЕ МАНИФЕСТОВ ==="
+    - apk add --no-cache gettext
+    - |
+      for file in kubernetes/backend/deployment.yaml kubernetes/frontend/deployment.yaml; do
+        if [ -f "$file" ]; then
+          if echo "$file" | grep -q "backend"; then
+            sed -i "s|image:.*|image: $CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHORT_SHA|" "$file"
+          else
+            sed -i "s|image:.*|image: $CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHORT_SHA|" "$file"
+          fi
+          echo "✅ Обновлен: $file"
+        fi
+      done
+    - tar -czf kubernetes-manifests-$CI_COMMIT_SHORT_SHA.tar.gz kubernetes/
+  artifacts:
+    paths:
+      - kubernetes/
+      - *.tar.gz
+    expire_in: 30 days
+
+# ЭТАП 4: ДЕПЛОЙ
 deploy_to_k8s:
   stage: deploy
   image: alpine/k8s:1.30.0
-  # before_script:
-  #   - mkdir -p ~/.kube
-  #   - echo "$KUBECONFIG_BASE64" | base64 -d > ~/.kube/config
+  dependencies:
+    - package_manifests
+  before_script:
+    - echo "=== СОЗДАНИЕ SECRET ДЛЯ DOCKER REGISTRY ==="
+    - kubectl create secret docker-registry gitlab-registry \
+        --docker-server=$CI_REGISTRY \
+        --docker-username=$CI_REGISTRY_USER \
+        --docker-password=$CI_REGISTRY_PASSWORD \
+        --namespace=$K8S_NAMESPACE \
+        --dry-run=client -o yaml | kubectl apply -f -
   script:
-    # - echo "$KUBECONFIG_BASE64" | base64 -d > /tmp/my-kubeconfig
     - export KUBECONFIG=$KUBE_CONFIG
-    - kubectl -n pelmennaya get pods
-    - echo "=== ПРОВЕРКА ДОСТУПА ==="
-    - kubectl auth can-i create deployments -n pelmennaya
-    - kubectl auth can-i create services -n pelmennaya
-    - echo "=== ДЕПЛОЙ ПРИЛОЖЕНИЯ ==="
+    - echo "=== ДЕПЛОЙ В KUBERNETES ==="
     - kubectl apply -f kubernetes/backend/
     - kubectl apply -f kubernetes/frontend/
     - kubectl apply -f kubernetes/ingress.yaml
-    - echo "=== ДЕПЛОЙ ВЫПОЛНЕН ==="
+    - echo "=== ПРОВЕРКА ДЕПЛОЯ ==="
+    - kubectl rollout status deployment/backend -n $K8S_NAMESPACE --timeout=300s
+    - kubectl rollout status deployment/frontend -n $K8S_NAMESPACE --timeout=300s
+    - kubectl get pods,svc,ingress -n $K8S_NAMESPACE
+    - echo "✅ Приложение успешно развернуто!"
   environment:
     name: production
-    url: http://158.160.125.90
-
-# ЭТАП 5: ОСТАНОВКА ПРИЛОЖЕНИЯ (РУЧНОЙ)
-stop_app:
-  stage: deploy
-  image: alpine/k8s:1.30.0
-  # before_script:
-  #   - mkdir -p /root/.kube
-  #   - echo "$KUBECONFIG_BASE64" | base64 -d > /root/.kube/config
-  script:
-    - export KUBECONFIG=$KUBE_CONFIG
-    - echo "=== ОСТАНОВКА ПРИЛОЖЕНИЯ ==="
-    - kubectl scale deployment --replicas=0 --all -n $K8S_NAMESPACE
-    - echo "Приложение остановлено"
-  when: manual
-
-# ЭТАП 6: ЗАПУСК ПРИЛОЖЕНИЯ (РУЧНОЙ)
-start_app:
-  stage: deploy
-  image: alpine/k8s:1.30.0
-  # before_script:
-  #   - mkdir -p /root/.kube
-  #   - echo "$KUBECONFIG_BASE64" | base64 -d > /root/.kube/config
-  script:
-    - export KUBECONFIG=$KUBE_CONFIG
-    - echo "=== ЗАПУСК ПРИЛОЖЕНИЯ ==="
-    - kubectl scale deployment --replicas=2 --all -n $K8S_NAMESPACE
-    - echo "Приложение запущено"
-  when: manual
+    url: http://pelmen.solopenkov.ru

@@ -3,8 +3,6 @@ kind: Deployment
 metadata:
   name: frontend
   namespace: pelmennaya
-  labels:
-    app: frontend
 spec:
   replicas: 2
   selector:
@@ -17,9 +15,10 @@ spec:
     spec:
       containers:
       - name: frontend
-        image: nginx:alpine  # Временно для теста
+        image: registry.gitlab.com/your-username/your-project/frontend:latest
         ports:
         - containerPort: 80
+        # Без livenessProbe и readinessProbe
         resources:
           requests:
             memory: "64Mi"

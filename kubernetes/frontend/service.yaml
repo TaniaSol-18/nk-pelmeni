@@ -3,13 +3,10 @@ kind: Service
 metadata:
   name: frontend-service
   namespace: pelmennaya
-  labels:
-    app: frontend
 spec:
   selector:
     app: frontend
   ports:
   - port: 80
     targetPort: 80
-    protocol: TCP
   type: ClusterIP

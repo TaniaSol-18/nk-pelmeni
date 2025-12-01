@@ -4,10 +4,12 @@ metadata:
   name: pelmennaya-ingress
   namespace: pelmennaya
   annotations:
-    kubernetes.io/ingress.class: "nginx"
+    kubernetes.io/ingress.class: nginx
+    # nginx.ingress.kubernetes.io/rewrite-target: /  # Уберите эту строку!
 spec:
   rules:
-  - http:
+  - host: pelmen.solopenkov.ru
+    http:
       paths:
       - path: /
         pathType: Prefix

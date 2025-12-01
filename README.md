@@ -140,7 +140,7 @@ users:
       KUBECONFIG_BASE64 - base64-encoded kubeconfig
 
     ### После деплоя приложение будет доступно по адресу:
-    http://158.160.125.90
+    http://pelmen.solopenkov.ru
 
     ### Проверка состояния приложения
 ```bash
@@ -148,3 +148,24 @@ kubectl get all -n pelmennaya
 kubectl get ingress -n pelmennaya
 kubectl logs -n pelmennaya -l app=backend --tail=10
 ```
+
+## Docker образы
+
+Приложение упаковано в Docker образы:
+
+### Бэкенд
+- **Исходный код:** `backend/`
+- **Dockerfile:** `backend/Dockerfile`
+- **Регистри:** `$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHORT_SHA`
+
+### Фронтенд  
+- **Исходный код:** `frontend/`
+- **Dockerfile:** `frontend/Dockerfile`
+- **Регистри:** `$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHORT_SHA`
+
+### Сборка образов
+Образы автоматически собираются и публикуются в GitLab Container Registry
+
+### Версионирование
+- Теги образов соответствуют хешу коммита (`$CI_COMMIT_SHORT_SHA`)
+- Все образы хранятся в GitLab Container Registry
