@@ -84,18 +84,6 @@ deploy_to_k8s:
   script:
     - export KUBECONFIG=$KUBE_CONFIG
     
-    # Создаем секрет
-    - |
-      kubectl create secret docker-registry gitlab-registry \
-        --docker-server=gitlab.praktikum-services.ru:5050 \
-        --docker-username=gitlab-ci-token \
-        --docker-password=$CI_REGISTRY_PASSWORD \
-        -n $K8S_NAMESPACE --dry-run=client -o yaml | kubectl apply -f -
-    
-    # Применяем манифесты с подстановкой переменных
-    - envsubst < k8s/backend-deployment.yaml | kubectl apply -n $K8S_NAMESPACE -f -
-    - envsubst < k8s/frontend-deployment.yaml | kubectl apply -n $K8S_NAMESPACE -f -
-    
     # Ждем rollout
     - kubectl rollout status deployment/backend -n $K8S_NAMESPACE --timeout=300s
     - kubectl rollout status deployment/frontend -n $K8S_NAMESPACE --timeout=300s
