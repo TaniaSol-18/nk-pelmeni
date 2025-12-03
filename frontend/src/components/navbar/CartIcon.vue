@@ -1,6 +1,6 @@
 <template>
   <router-link class="mx-0 mx-sm-2 my-2 my-sm-0" to="/cart">
-    <i class="fas fa-shopping-cart">
+    <i class="bi bi-cart">
       <span class="badge badge-pill" v-if="$store.getters.numberOfItemsInCart">{{ $store.getters.numberOfItemsInCart }}</span>
     </i>
   </router-link>
@@ -20,7 +20,7 @@ export default defineComponent({
 </script>
 
 <style scoped>
-  .fas {
+  .bi {
     font-size: 1.5rem;
     color: white;
     position: relative;
@@ -47,6 +47,5 @@ export default defineComponent({
     padding: 1px;
 
     color: black;
-    
   }
 </style>
