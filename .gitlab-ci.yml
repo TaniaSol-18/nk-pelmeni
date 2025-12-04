@@ -131,40 +131,52 @@ deploy_monitoring:
   script:
     - export KUBECONFIG=$KUBE_CONFIG
     
-    # 0. Проверяем YAML с kubectl (более важно, чем yamllint)
-    - echo "=== Проверка YAML с kubectl ==="
-    - kubectl apply --dry-run=client -f monitoring/grafana/deployment.yaml -n $K8S_NAMESPACE
-    - kubectl apply --dry-run=client -f monitoring/prometheus/ -n $K8S_NAMESPACE
-    
-    # 1. Создаем секрет для Grafana (без openssl)
+    # 1. ПРОВЕРКА СУЩЕСТВУЮЩЕГО СЕКРЕТА (без показа пароля)
     - |
-      if ! kubectl get secret grafana-secret -n $K8S_NAMESPACE; then
-        echo "Создаю секрет для Grafana..."
-        PASSWORD=$(cat /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 12)
-        kubectl create secret generic grafana-secret \
-          --from-literal=admin-user=admin \
-          --from-literal=admin-password=$PASSWORD \
-          -n $K8S_NAMESPACE
+      echo "Проверяю секрет Grafana..."
+      if kubectl get secret grafana-secret -n $K8S_NAMESPACE; then
+        echo "Секрет grafana-secret существует"
+        # Проверяем, что пароль не пустой (без вывода пароля)
+        if kubectl get secret grafana-secret -n $K8S_NAMESPACE -o jsonpath='{.data.admin-password}' | base64 -d | grep -q .; then
+          echo "Пароль установлен"
+        else
+          echo "Пароль в секрете пустой!"
+          echo "Создайте секрет вручную:"
+          echo "kubectl create secret generic grafana-secret \\"
+          echo "  --from-literal=admin-user=admin \\"
+          echo "  --from-literal=admin-password=<ВАШ_ПАРОЛЬ> \\"
+          echo "  -n $K8S_NAMESPACE"
+          exit 1
+        fi
       else
-        echo "Секрет grafana-secret уже существует, пропускаю..."
+        echo "Секрет grafana-secret не найден!"
+        echo "Создайте его вручную (см. инструкцию выше)"
+        exit 1
       fi
     
-    # 2. Разворачиваем мониторинг
+    # 2. Разворачиваем Prometheus
     - kubectl apply -f monitoring/prometheus/ -n $K8S_NAMESPACE
+    
+    # 3. Разворачиваем Grafana
     - kubectl apply -f monitoring/grafana/ -n $K8S_NAMESPACE
     
-    # 3. Проверяем
-    - sleep 20
-    - echo "=== Статус подов ==="
-    - kubectl get pods -n $K8S_NAMESPACE -l 'app in (grafana,prometheus)'
+    # 4. Ждем готовности
+    - sleep 30
+    - kubectl rollout status deployment/prometheus -n $K8S_NAMESPACE --timeout=180s || true
+    - kubectl rollout status deployment/grafana -n $K8S_NAMESPACE --timeout=180s || true
     
-    # 4. Информация
+    # 5. Проверка
     - |
+      echo "=== Проверка мониторинга ==="
+      kubectl get pods -n $K8S_NAMESPACE -l 'app in (grafana,prometheus)'
+      
       echo ""
-      echo "МОНИТОРИНГ РАЗВЕРНУТ!"
+      echo "=== Информация для доступа ==="
       echo "Grafana: http://grafana.pelmen.solopenkov.ru"
+      echo "Prometheus: http://prometheus.pelmen.solopenkov.ru"
+      echo ""
       echo "Логин: admin"
-      echo "Пароль: $(kubectl get secret grafana-secret -n $K8S_NAMESPACE -o jsonpath='{.data.admin-password}' | base64 -d)"
+      echo "Пароль: [установлен в секрете]"
   environment:
     name: monitoring
     url: http://grafana.pelmen.solopenkov.ru
