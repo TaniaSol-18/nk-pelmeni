@@ -74,7 +74,7 @@ package_manifests:
       - kubernetes-manifests-*.tar.gz
     expire_in: 30 days
 
-# ЭТАП 4: ДЕПЛОЙ (ИСПРАВЛЕННЫЙ)
+# ЭТАП 4: ДЕПЛОЙ
 deploy_to_k8s:
   stage: deploy
   image: alpine/k8s:1.30.0
@@ -88,11 +88,14 @@ deploy_to_k8s:
     # Распаковываем манифесты
     - tar -xzf kubernetes-manifests-$CI_COMMIT_SHORT_SHA.tar.gz
     
-    # Применяем манифесты
-    - kubectl apply -f kubernetes/namespace.yaml
-    - kubectl apply -f kubernetes/backend/
-    - kubectl apply -f kubernetes/frontend/
-    - kubectl apply -f kubernetes/ingress.yaml
+    # Проверяем, существует ли namespace, создаем если нет
+    - |
+      if ! kubectl get namespace $K8S_NAMESPACE; then
+        echo "Создаем namespace $K8S_NAMESPACE"
+        kubectl create namespace $K8S_NAMESPACE
+      else
+        echo "Namespace $K8S_NAMESPACE уже существует"
+      fi
     
     # Создаем/обновляем secret для registry
     - |
@@ -103,13 +106,18 @@ deploy_to_k8s:
         --namespace=$K8S_NAMESPACE \
         --dry-run=client -o yaml | kubectl apply -f -
     
+    # Применяем манифесты
+    - kubectl apply -f kubernetes/backend/ -n $K8S_NAMESPACE
+    - kubectl apply -f kubernetes/frontend/ -n $K8S_NAMESPACE
+    - kubectl apply -f kubernetes/ingress.yaml -n $K8S_NAMESPACE
+    
     # Ждем rollout
     - kubectl rollout status deployment/backend -n $K8S_NAMESPACE --timeout=300s
     - kubectl rollout status deployment/frontend -n $K8S_NAMESPACE --timeout=300s
     
     # Проверяем
     - kubectl get pods,svc,ingress -n $K8S_NAMESPACE
-    - echo "Приложение успешно развернуто!"
+    - echo "✅ Приложение успешно развернуто!"
   environment:
     name: production
     url: http://pelmen.solopenkov.ru
