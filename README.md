@@ -139,8 +139,7 @@ users:
     # Добавила переменную в Gitlab CI/CD
       KUBECONFIG_BASE64 - base64-encoded kubeconfig
 
-    ### После деплоя приложение будет доступно по адресу:
-    http://pelmen.solopenkov.ru
+   
 
     ### Проверка состояния приложения
 ```bash
@@ -169,3 +168,7 @@ kubectl logs -n pelmennaya -l app=backend --tail=10
 ### Версионирование
 - Теги образов соответствуют хешу коммита (`$CI_COMMIT_SHORT_SHA`)
 - Все образы хранятся в GitLab Container Registry
+
+### Образы бекенда и фронтенда запускаются в ci, а приложение развертывается в кубернетес
+
+### Приложение доступно до адреса: http://pelmen.solopenkov.ru/catalog

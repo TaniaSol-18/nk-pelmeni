@@ -20,6 +20,11 @@ spec:
         image: gitlab.praktikum-services.ru:5050/std-ext-011-14/nk-pelmeni/frontend:${CI_COMMIT_SHORT_SHA}
         ports:
         - containerPort: 80
+        env:
+        - name: NODE_ENV
+          value: "production"
+        - name: VUE_APP_API_URL
+          value: "http://backend-service:8081"
         resources:
           requests:
             memory: "64Mi"
