@@ -131,38 +131,38 @@ deploy_monitoring:
   script:
     - export KUBECONFIG=$KUBE_CONFIG
     
-    # 1. Создаем namespace monitoring
-    - kubectl apply -f monitoring/namespace.yaml
+    # 1. УБИРАЕМ СОЗДАНИЕ NAMESPACE - используем существующий pelmennaya
+    # - kubectl apply -f monitoring/namespace.yaml  # ← УДАЛИТЬ ЭТУ СТРОКУ
     
-    # 2. Создаем секрет для Grafana (если нет) с безопасным паролем
+    # 2. Создаем секрет для Grafana в namespace pelmennaya
     - |
-      if ! kubectl get secret grafana-secret -n monitoring; then
+      if ! kubectl get secret grafana-secret -n $K8S_NAMESPACE; then
         echo "Создаю секрет для Grafana..."
         kubectl create secret generic grafana-secret \
           --from-literal=admin-user=admin \
           --from-literal=admin-password=$(openssl rand -base64 12) \
-          -n monitoring
+          -n $K8S_NAMESPACE
       else
         echo "Секрет grafana-secret уже существует, пропускаю..."
       fi
     
-    # 3. Разворачиваем Prometheus
-    - kubectl apply -f monitoring/prometheus/
+    # 3. Разворачиваем Prometheus в namespace pelmennaya
+    - kubectl apply -f monitoring/prometheus/ -n $K8S_NAMESPACE
     
-    # 4. Разворачиваем Grafana
-    - kubectl apply -f monitoring/grafana/config-map-datasources.yaml
-    - kubectl apply -f monitoring/grafana/deployment.yaml
-    - kubectl apply -f monitoring/grafana/service.yaml
-    - kubectl apply -f monitoring/grafana/ingress.yaml
+    # 4. Разворачиваем Grafana в namespace pelmennaya
+    - kubectl apply -f monitoring/grafana/config-map-datasources.yaml -n $K8S_NAMESPACE
+    - kubectl apply -f monitoring/grafana/deployment.yaml -n $K8S_NAMESPACE
+    - kubectl apply -f monitoring/grafana/service.yaml -n $K8S_NAMESPACE
+    - kubectl apply -f monitoring/grafana/ingress.yaml -n $K8S_NAMESPACE
     
     # 5. Ждем готовности
-    - kubectl rollout status deployment/prometheus -n monitoring --timeout=300s
-    - kubectl rollout status deployment/grafana -n monitoring --timeout=300s
+    - kubectl rollout status deployment/prometheus -n $K8S_NAMESPACE --timeout=300s
+    - kubectl rollout status deployment/grafana -n $K8S_NAMESPACE --timeout=300s
     
     # 6. Проверка доступности изнутри кластера
     - |
       echo "=== ПРОВЕРКА МОНИТОРИНГА ==="
-      kubectl run test-monitoring --image=curlimages/curl -n monitoring --rm -it -- sh -c '
+      kubectl run test-monitoring --image=curlimages/curl -n $K8S_NAMESPACE --rm -it -- sh -c '
         echo "1. Проверяем Prometheus..."
         curl -f http://prometheus:9090/-/healthy || exit 1
         echo "Prometheus работает"
@@ -172,16 +172,16 @@ deploy_monitoring:
         echo "Grafana работает"
         
         echo "3. Проверяем метрики бэкенда..."
-        curl -f http://backend-service.pelmennaya.svc.cluster.local:8081/metrics || exit 1
+        curl -f http://backend-service:8081/metrics || exit 1
         echo "Метрики бэкенда доступны"
         
         echo "4. Проверяем health бэкенда..."
-        curl -f http://backend-service.pelmennaya.svc.cluster.local:8081/health || exit 1
+        curl -f http://backend-service:8081/health || exit 1
         echo "Health бэкенда доступен"
       '
     
     # 7. Финальная проверка
-    - kubectl get pods,svc,ingress -n monitoring
+    - kubectl get pods,svc,ingress -n $K8S_NAMESPACE
     
     # 8. Показываем как подключиться
     - |
@@ -190,20 +190,20 @@ deploy_monitoring:
       echo ""
       echo "Доступ к Grafana: http://grafana.pelmen.solopenkov.ru"
       echo "Логин: admin"
-      echo "Пароль: $(kubectl get secret grafana-secret -n monitoring -o jsonpath='{.data.admin-password}' | base64 -d)"
+      echo "Пароль: $(kubectl get secret grafana-secret -n $K8S_NAMESPACE -o jsonpath='{.data.admin-password}' | base64 -d)"
       echo ""
       echo "Доступ к Prometheus (внутри кластера):"
-      echo "  http://prometheus.monitoring.svc.cluster.local:9090"
+      echo "  http://prometheus.$K8S_NAMESPACE.svc.cluster.local:9090"
       echo ""
       echo "Ваше приложение уже отдает метрики:"
       echo "  - /metrics - метрики Prometheus"
       echo "  - /health - health check"
       echo ""
       echo "Для локального доступа используйте команды:"
-      echo "  kubectl port-forward svc/grafana 3000:3000 -n monitoring"
-      echo "  kubectl port-forward svc/prometheus 9090:9090 -n monitoring"
+      echo "  kubectl port-forward svc/grafana 3000:3000 -n $K8S_NAMESPACE"
+      echo "  kubectl port-forward svc/prometheus 9090:9090 -n $K8S_NAMESPACE"
       echo ""
   environment:
     name: monitoring
     url: http://grafana.pelmen.solopenkov.ru
-  when: manual  # Только ручной запуск
+  when: manual
