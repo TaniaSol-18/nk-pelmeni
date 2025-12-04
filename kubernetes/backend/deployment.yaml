@@ -22,7 +22,7 @@ spec:
         image: gitlab.praktikum-services.ru:5050/std-ext-011-14/nk-pelmeni/backend:${CI_COMMIT_SHORT_SHA}
         ports:
         - containerPort: 8081
-        env:  # ← Добавить
+        env:
         - name: PORT
           value: "8081"
         resources:
