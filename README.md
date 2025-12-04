@@ -1,124 +1,173 @@
-# nk-pelmeni - Интернет-магазин пельменей
+### nk-pelmeni - Интернет-магазин пельменей
 
-## Описание проекта
+Интернет-магазин пельменей с бэкендом на Go и фронтендом на Vue.js, развернутый в Kubernetes кластере Yandex Cloud с полностью автоматизированным CI/CD пайплайном.
 
-Интернет-магазин пельменей с бэкендом на Go и фронтендом на Vue.js.
+## Приложение доступно по адресу: http://pelmen.solopenkov.ru/catalog
 
-## Что сделано
+### Что сделано:
 
-### ✅ Инфраструктура
-- Создан Kubernetes кластер `pelmennaya-cluster` в Yandex Cloud
-- Создана Node Group с 2 узлами (Preemptible)
-- Создан namespace `pelmennaya` для изоляции приложения
-- Настроен безопасный доступ GitLab CI/CD к кластеру через Kubernetes Service Account
-- Добавлен kubeconfig в GitLab CI как переменная `KUBECONFIG_BASE64`
+  ## Инфраструктура:
 
-### 🔄 Статус
-- **Кластер**: работает
-- **Узлы**: 2 узла Ready
-- **Namespace**: создан
-- **Доступ к Kubernetes**: настроен
-- **CI/CD**: настроен
+    - Создан Kubernetes кластер pelmennaya-cluster в Yandex Cloud
 
-## Запуск приложения локально
+    - Настроена Node Group с 2 узлами (Preemptible для экономии)
 
-### Бэкенд
-```bash
+    - Создан namespace pelmennaya для изоляции приложения
+
+    - Развернуты все компоненты приложения в Kubernetes
+
+  ## Безопасность:
+
+    - Настроен безопасный доступ GitLab CI/CD к кластеру через Kubernetes Service Account
+
+    - Добавлен kubeconfig в GitLab CI как переменная KUBECONFIG_BASE64
+
+    - Применен принцип минимальных привилегий для Service Account
+
+  ## CI/CD Pipeline:
+
+    - Полностью автоматизированный пайплайн сборки и деплоя
+
+    - Сборка Docker образов через Kaniko
+
+    - Автоматическое развертывание при коммите в ветку
+
+  ### Быстрый старт:
+
+## Локальный запуск
+
+# Бэкенд
+```
+bash
+
 cd backend
 go run ./cmd/api
+```
 
+# Фронтенд
+```
+bash
 
-### Фронтенд
-```bash
 cd frontend
 npm install
 npm run serve
+```
 
-
-## Структура Kubernetes манифестов
+  ## Структура Kubernetes манифестов
 
 kubernetes/
-├── namespace.yaml # Пространство имен
+├── namespace.yaml          # Пространство имен
 ├── backend/
-│ ├── deployment.yaml # Deployment бэкенда
-│ └── service.yaml # Service бэкенда
+│   ├── deployment.yaml     # Deployment бэкенда
+│   └── service.yaml        # Service бэкенда
 ├── frontend/
-│ ├── deployment.yaml # Deployment фронтенда
-│ └── service.yaml # Service фронтенда
-└── ingress.yaml # Ingress для доступа извне
+│   ├── deployment.yaml     # Deployment фронтенда
+│   └── service.yaml        # Service фронтенда
+└── ingress.yaml            # Ingress для доступа извне
 
-### Перед развертыванием приложения, создаю руками namespace в cloud shell
-```bash
+## Ручное развертывание
+
+Перед развертыванием приложения создайте namespace:
+bash
+```
 kubectl create namespace pelmennaya
+```
 
+## Деплой всех компонентов
+```
+bash
 
-### Деплой всех компонентов
-```bash
 kubectl apply -f kubernetes/
+```
 
 ## Деплой отдельных компонентов
-```bash
+```
+bash
+
 kubectl apply -f kubernetes/backend/
 kubectl apply -f kubernetes/frontend/
 kubectl apply -f kubernetes/ingress.yaml
+```
 
-## CI/CD Pipeline
+### CI/CD Pipeline
 
-### Этапы пайплайна:
-1. **build** - сборка бэкенда и фронтенда
-2. **test** - запуск тестов Go
-3. **deploy** - деплой в Kubernetes кластер
+## Этапы пайплайна:
 
-### Ручные операции:
-- **stop_app** - остановка приложения (replicas=0)
-- **start_app** - запуск приложения (replicas=2)
+    - test - запуск тестов Go
 
-### Особенности:
-- Запускается в любой ветке
-- Использует раздельные манифесты для бэкенда и фронтенда
-- Автоматически настраивает доступ к кластеру
+    - build - сборка бэкенда и фронтенда через Kaniko
 
-### Управление узлами (через Cloud Shell):
-```bash
-# Остановка узлов для экономии
-yc managed-kubernetes node-group update pelmennaya-nodes --fixed-size 0
+    - package - подготовка манифестов Kubernetes
 
-# Запуск узлов
-yc managed-kubernetes node-group update pelmennaya-nodes --fixed-size 2
+    - deploy - деплой в Kubernetes кластер
 
-# Настройка доступа CI/CD к Kubernetes
+## Особенности:
 
-## 🔐 Безопасный доступ к кластеру
+    - Запускается автоматически при коммите в ветку
 
-Для обеспечения безопасного доступа из GitLab CI/CD в Kubernetes кластер используется принцип минимальных привилегий.
+    - Использует раздельные манифесты для бэкенда и фронтенда
 
-### Архитектура доступа
+    - Автоматически настраивает доступ к кластеру
 
+    - Образы тегируются по хешу коммита ($CI_COMMIT_SHORT_SHA)
 
-### Настройка Service Account
+### Docker образы:
 
-#### 1. Создание Kubernetes Service Account
+## Бэкенд
 
-```bash
+    Исходный код: backend/
+
+    Dockerfile: backend/Dockerfile
+
+    Регистри: $CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHORT_SHA
+
+## Фронтенд
+
+    Исходный код: frontend/
+
+    Dockerfile: frontend/Dockerfile
+
+    Регистри: $CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHORT_SHA
+
+## Версионирование
+
+    Теги образов соответствуют хешу коммита
+
+    Все образы хранятся в GitLab Container Registry
+
+    Автоматическая сборка при каждом коммите
+
+### Настройка доступа CI/CD к Kubernetes
+Создание Service Account
+```
+bash
+
 # Создаем service account в целевом namespace
 kubectl create serviceaccount gitlab-ci -n pelmennaya
+```
 
 # Предоставляем права администратора ТОЛЬКО в рамках namespace
-```bash
+```
 kubectl create rolebinding gitlab-ci-admin \
   --clusterrole=admin \
   --serviceaccount=pelmennaya:gitlab-ci \
   -n pelmennaya
+```
 
-  # Получаем токен для аутентификации
-```bash
+# Получение токена
+```
+bash
+
 kubectl get secret -n pelmennaya \
   $(kubectl get serviceaccount gitlab-ci -n pelmennaya -o jsonpath='{.secrets[0].name}') \
   -o jsonpath='{.data.token}' | base64 -d
+```
 
-  # Создаем kubeconfig файл для CI/CD
+# Настройка kubeconfig для CI/CD
+```
+yaml
 
-  apiVersion: v1
+apiVersion: v1
 clusters:
 - cluster:
     certificate-authority-data: <CA_DATA>
@@ -135,40 +184,165 @@ users:
 - name: gitlab-ci
   user:
     token: <SERVICE_ACCOUNT_TOKEN>
-
-    # Добавила переменную в Gitlab CI/CD
-      KUBECONFIG_BASE64 - base64-encoded kubeconfig
-
-   
-
-    ### Проверка состояния приложения
-```bash
-kubectl get all -n pelmennaya
-kubectl get ingress -n pelmennaya
-kubectl logs -n pelmennaya -l app=backend --tail=10
 ```
 
-## Docker образы
+##  Проверка состояния приложения
+```
+bash
 
-Приложение упаковано в Docker образы:
+# Проверить все ресурсы
+kubectl get all -n pelmennaya
 
-### Бэкенд
-- **Исходный код:** `backend/`
-- **Dockerfile:** `backend/Dockerfile`
-- **Регистри:** `$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHORT_SHA`
+# Проверить ingress
+kubectl get ingress -n pelmennaya
 
-### Фронтенд  
-- **Исходный код:** `frontend/`
-- **Dockerfile:** `frontend/Dockerfile`
-- **Регистри:** `$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHORT_SHA`
+# Посмотреть логи бэкенда
+kubectl logs -n pelmennaya -l app=backend --tail=10
 
-### Сборка образов
-Образы автоматически собираются и публикуются в GitLab Container Registry
+# Проверить статус подов
+kubectl get pods -n pelmennaya -o wide
 
-### Версионирование
-- Теги образов соответствуют хешу коммита (`$CI_COMMIT_SHORT_SHA`)
-- Все образы хранятся в GitLab Container Registry
+# Посмотреть события
+kubectl get events -n pelmennaya --sort-by='.lastTimestamp'
+```
 
-### Образы бекенда и фронтенда запускаются в ci, а приложение развертывается в кубернетес
+## Управление приложением
 
-### Приложение доступно до адреса: http://pelmen.solopenkov.ru/catalog
+Очистка старых подов
+```
+bash
+
+kubectl delete pod --field-selector=status.phase==Completed -n pelmennaya
+```
+
+# Статус инфраструктуры
+
+    Кластер: работает
+
+    Узлы: 2 узла Ready
+
+    Namespace: создан
+
+    Доступ к Kubernetes: настроен
+
+    CI/CD: настроен
+
+    Приложение: развернуто и доступно
+
+### Возможные проблемы и решения
+
+     Поды в статусе Completed
+
+        Это нормально для старых ревизий deployment
+
+        Можно удалить: kubectl delete pod --field-selector=status.phase==Completed -n pelmennaya
+
+    Ошибка доступа к кластеру
+
+        Проверить переменную KUBECONFIG_BASE64 в GitLab CI
+
+        Убедиться, что Service Account имеет нужные права
+
+    Приложение не доступно
+
+        Проверить ingress: kubectl get ingress -n pelmennaya
+
+        Проверить сервисы: kubectl get svc -n pelmennaya
+
+        Проверить логи подов: kubectl logs -n pelmennaya -l app=backend
+
+ ### Релизный цикл и версионирование
+
+## Стратегия версионирования
+
+    Теги образов: gitlab.../backend:${CI_COMMIT_SHORT_SHA}
+
+    Хранение артефактов: GitLab Container Registry
+
+## Процесс релиза
+
+    Разработка: Ветка feature/*
+
+    Тестирование: Автоматические тесты в CI
+
+    Ревью: Code review через Merge Request
+
+    Слияние: В ветку diplom
+
+    Деплой: Автоматический деплой в Kubernetes
+
+    Мониторинг: Проверка работоспособности
+
+##  Мониторинг
+
+Приложение имеет встроенную поддержку метрик Prometheus. Развернуты Prometheus для сбора метрик и Grafana для визуализации.
+
+### Доступные эндпоинты приложения:
+- `GET /metrics` - метрики Prometheus (Go + кастомные метрики)
+- `GET /health` - health check эндпоинт
+
+### Развертывание мониторинга через CI/CD:
+1. Перейдите в GitLab: CI/CD → Pipelines
+2. Найдите джобу **"deploy_monitoring"**
+3. Нажмите **"Run job"**
+
+### Или вручную через kubectl:
+```bash
+# Создаем namespace
+kubectl create namespace monitoring
+
+# Создаем секрет с паролем Grafana
+kubectl create secret generic grafana-secret \
+  --from-literal=admin-user=admin \
+  --from-literal=admin-password=YourSecurePassword123 \
+  -n monitoring
+
+# Развертываем мониторинг
+kubectl apply -f monitoring/
+
+Доступ к системам мониторинга:
+Внешний доступ:
+
+    Grafana: http://grafana.pelmen.solopenkov.ru
+
+        Логин: admin
+
+        Пароль: сгенерирован автоматически (смотрите в логах CI/CD)
+
+    Prometheus: доступен только внутри кластера
+
+Локальный доступ (через port-forward):
+bash
+
+# Grafana (http://localhost:3000)
+kubectl port-forward svc/grafana 3000:3000 -n monitoring
+
+# Prometheus (http://localhost:9090)
+kubectl port-forward svc/prometheus 9090:9090 -n monitoring
+
+# Метрики бэкенда (http://localhost:8081/metrics)
+kubectl port-forward svc/backend-service 8081:8081 -n pelmennaya
+
+Дашборды в Grafana:
+
+После входа в Grafana:
+
+    Нажмите "+" → Import
+
+    Используйте ID: 6417 (Kubernetes Cluster Monitoring)
+
+    Выберите источник данных: Prometheus
+
+    Сохраните как "NK Pelmeni Monitoring"
+
+Собираемые метрики:
+
+    - Стандартные метрики Go (goroutines, memory, GC)
+
+    - HTTP метрики (количество запросов, задержки)
+
+    - Кастомные метрики приложения (requestCount, requestLatency)
+
+    - Доступность сервисов (health checks)
+
+    - Состояние Kubernetes кластера
