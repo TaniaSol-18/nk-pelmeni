@@ -286,10 +286,7 @@ kubectl delete pod --field-selector=status.phase==Completed -n pelmennaya
 2. Найдите джобу **"deploy_monitoring"**
 3. Нажмите **"Run job"**
 
-### Или вручную через kubectl:
-```bash
-# Создаем namespace
-kubectl create namespace monitoring
+### Мониторинг развернут в неймспейсе пельменной
 
 # Создаем секрет с паролем Grafana
 kubectl create secret generic grafana-secret \
@@ -297,8 +294,7 @@ kubectl create secret generic grafana-secret \
   --from-literal=admin-password=YourSecurePassword123 \
   -n monitoring
 
-# Развертываем мониторинг
-kubectl apply -f monitoring/
+
 
 Доступ к системам мониторинга:
 Внешний доступ:
@@ -315,10 +311,10 @@ kubectl apply -f monitoring/
 bash
 
 # Grafana (http://localhost:3000)
-kubectl port-forward svc/grafana 3000:3000 -n monitoring
+kubectl port-forward svc/grafana 3000:3000 -n pelmennaya
 
 # Prometheus (http://localhost:9090)
-kubectl port-forward svc/prometheus 9090:9090 -n monitoring
+kubectl port-forward svc/prometheus 9090:9090 -n pelmennaya
 
 # Метрики бэкенда (http://localhost:8081/metrics)
 kubectl port-forward svc/backend-service 8081:8081 -n pelmennaya
