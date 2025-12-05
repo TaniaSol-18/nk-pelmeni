@@ -288,57 +288,27 @@ kubectl delete pod --field-selector=status.phase==Completed -n pelmennaya
 
 ### Мониторинг развернут в неймспейсе пельменной
 
-# Создаем секрет с паролем Grafana
-kubectl create secret generic grafana-secret \
-  --from-literal=admin-user=admin \
-  --from-literal=admin-password=YourSecurePassword123 \
-  -n monitoring
+## Компоненты мониторинга
 
+### **Prometheus** - сбор метрик
+- **Назначение**: Сбор и хранение метрик приложения
+- **Namespace**: `pelmennaya`
+- **Service**: `prometheus`
+- **Порт**: `9090`
+- **Доступ**: 
+  - Внутри кластера: `http://prometheus.pelmennaya:9090`
+  - Внешний доступ: `http://prometheus.pelmen.solopenkov.ru`
 
+### **Grafana** - визуализация
+- **Назначение**: Визуализация метрик через дашборды
+- **Namespace**: `pelmennaya`
+- **Service**: `grafana`
+- **Порт**: `3000`
+- **Доступ**: 
+  - Внешний доступ: `http://grafana.pelmen.solopenkov.ru`
+  - Логин: `admin`
+  - Пароль: (устанавливается при деплое)
 
-Доступ к системам мониторинга:
-Внешний доступ:
+##  Собираемые метрики
 
-    Grafana: http://grafana.pelmen.solopenkov.ru
-
-        Логин: admin
-
-        Пароль: сгенерирован автоматически (смотрите в логах CI/CD)
-
-    Prometheus: доступен только внутри кластера
-
-Локальный доступ (через port-forward):
-bash
-
-# Grafana (http://localhost:3000)
-kubectl port-forward svc/grafana 3000:3000 -n pelmennaya
-
-# Prometheus (http://localhost:9090)
-kubectl port-forward svc/prometheus 9090:9090 -n pelmennaya
-
-# Метрики бэкенда (http://localhost:8081/metrics)
-kubectl port-forward svc/backend-service 8081:8081 -n pelmennaya
-
-Дашборды в Grafana:
-
-После входа в Grafana:
-
-    Нажмите "+" → Import
-
-    Используйте ID: 6417 (Kubernetes Cluster Monitoring)
-
-    Выберите источник данных: Prometheus
-
-    Сохраните как "NK Pelmeni Monitoring"
-
-Собираемые метрики:
-
-    - Стандартные метрики Go (goroutines, memory, GC)
-
-    - HTTP метрики (количество запросов, задержки)
-
-    - Кастомные метрики приложения (requestCount, requestLatency)
-
-    - Доступность сервисов (health checks)
-
-    - Состояние Kubernetes кластера
+### Метрики приложения (Go)
