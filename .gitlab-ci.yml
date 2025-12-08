@@ -1,0 +1,183 @@
+stages:
+  - test
+  - build
+  - package
+  - deploy
+  - monitoring
+
+variables:
+  K8S_NAMESPACE: "pelmennaya"
+  DOCKER_TLS_CERTDIR: "/certs"
+
+# ЭТАП 1: ТЕСТИРОВАНИЕ
+test_backend:
+  stage: test
+  image: golang:1.21-alpine
+  script:
+    - echo "=== ТЕСТИРОВАНИЕ БЭКЕНДА ==="
+    - cd backend
+    - go mod download
+    - go test -v ./...
+    - echo "Тесты пройдены успешно"
+
+# ЭТАП 2: СБОРКА ОБРАЗОВ ЧЕРЕЗ KANIKO
+build_backend:
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    entrypoint: [""]
+  script:
+    - echo "=== СБОРКА ОБРАЗА БЭКЕНДА ==="
+    - /kaniko/executor
+      --context "${CI_PROJECT_DIR}/backend"
+      --dockerfile "${CI_PROJECT_DIR}/backend/Dockerfile"
+      --destination "${CI_REGISTRY_IMAGE}/backend:${CI_COMMIT_SHORT_SHA}"
+      --cache=true
+      --cache-ttl=24h
+    - echo "Образ бэкенда собран через Kaniko"
+
+build_frontend:
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    entrypoint: [""]
+  script:
+    - echo "=== СБОРКА ОБРАЗА ФРОНТЕНДА ==="
+    - /kaniko/executor
+      --context "${CI_PROJECT_DIR}/frontend"
+      --dockerfile "${CI_PROJECT_DIR}/frontend/Dockerfile"
+      --destination "${CI_REGISTRY_IMAGE}/frontend:${CI_COMMIT_SHORT_SHA}"
+      --cache=true
+      --cache-ttl=24h
+    - echo "Образ фронтенда собран через Kaniko"
+
+# ЭТАП 3: ПОДГОТОВКА МАНИФЕСТОВ
+package_manifests:
+  stage: package
+  image: alpine:3.18
+  script:
+    - echo "=== ОБНОВЛЕНИЕ МАНИФЕСТОВ ==="
+    - apk add --no-cache gettext
+    - |
+      for file in kubernetes/backend/deployment.yaml kubernetes/frontend/deployment.yaml; do
+        if [ -f "$file" ]; then
+          if echo "$file" | grep -q "backend"; then
+            sed -i "s|image:.*|image: $CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHORT_SHA|" "$file"
+          else
+            sed -i "s|image:.*|image: $CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHORT_SHA|" "$file"
+          fi
+          echo "Обновлен: $file"
+        fi
+      done
+    - tar -czf kubernetes-manifests-$CI_COMMIT_SHORT_SHA.tar.gz kubernetes/
+  artifacts:
+    paths:
+      - kubernetes-manifests-*.tar.gz
+    expire_in: 30 days
+
+# ЭТАП 4: ДЕПЛОЙ
+deploy_to_k8s:
+  stage: deploy
+  image: alpine/k8s:1.30.0
+  dependencies:
+    - package_manifests
+  script:
+    - export KUBECONFIG=$KUBE_CONFIG
+    
+    # Распаковываем манифесты
+    - tar -xzf kubernetes-manifests-$CI_COMMIT_SHORT_SHA.tar.gz
+    
+    # Применяем манифесты, начиная с namespace (если нужно)
+    - |
+      if ! kubectl get namespace $K8S_NAMESPACE; then
+        kubectl create namespace $K8S_NAMESPACE
+      fi
+    
+    # Создаем/обновляем secret для registry
+    - |
+      kubectl create secret docker-registry gitlab-registry \
+        --docker-server=$CI_REGISTRY \
+        --docker-username=$CI_REGISTRY_USER \
+        --docker-password=$CI_REGISTRY_PASSWORD \
+        --namespace=$K8S_NAMESPACE \
+        --dry-run=client -o yaml | kubectl apply -f -
+    
+    # Применяем backend
+    - kubectl apply -f kubernetes/backend/deployment.yaml -n $K8S_NAMESPACE
+    - kubectl apply -f kubernetes/backend/service.yaml -n $K8S_NAMESPACE --validate=false
+    
+    # Применяем frontend
+    - kubectl apply -f kubernetes/frontend/deployment.yaml -n $K8S_NAMESPACE
+    - kubectl apply -f kubernetes/frontend/service.yaml -n $K8S_NAMESPACE --validate=false
+    
+    # Применяем ingress
+    - kubectl apply -f kubernetes/ingress.yaml -n $K8S_NAMESPACE
+    
+    # Ждем rollout
+    - kubectl rollout status deployment/backend -n $K8S_NAMESPACE --timeout=300s
+    - kubectl rollout status deployment/frontend -n $K8S_NAMESPACE --timeout=300s
+    
+    # Проверяем
+    - kubectl get pods,svc,ingress -n $K8S_NAMESPACE
+    - echo "Приложение успешно развернуто!"
+  environment:
+    name: production
+    url: http://pelmen.solopenkov.ru
+
+# ЭТАП 5: РАЗВЕРТЫВАНИЕ МОНИТОРИНГА (ручной запуск)
+deploy_monitoring:
+  stage: monitoring
+  image: alpine/k8s:1.30.0
+  script:
+    - export KUBECONFIG=$KUBE_CONFIG
+    
+    # 1. ПРОВЕРКА СУЩЕСТВУЮЩЕГО СЕКРЕТА (без показа пароля)
+    - |
+      echo "Проверяю секрет Grafana..."
+      if kubectl get secret grafana-secret -n $K8S_NAMESPACE; then
+        echo "Секрет grafana-secret существует"
+        # Проверяем, что пароль не пустой (без вывода пароля)
+        if kubectl get secret grafana-secret -n $K8S_NAMESPACE -o jsonpath='{.data.admin-password}' | base64 -d | grep -q .; then
+          echo "Пароль установлен"
+        else
+          echo "Пароль в секрете пустой!"
+          echo "Создайте секрет вручную:"
+          echo "kubectl create secret generic grafana-secret \\"
+          echo "  --from-literal=admin-user=admin \\"
+          echo "  --from-literal=admin-password=<ВАШ_ПАРОЛЬ> \\"
+          echo "  -n $K8S_NAMESPACE"
+          exit 1
+        fi
+      else
+        echo "Секрет grafana-secret не найден!"
+        echo "Создайте его вручную (см. инструкцию выше)"
+        exit 1
+      fi
+    
+    # 2. Разворачиваем Prometheus
+    - kubectl apply -f monitoring/prometheus/ -n $K8S_NAMESPACE
+    
+    # 3. Разворачиваем Grafana
+    - kubectl apply -f monitoring/grafana/ -n $K8S_NAMESPACE
+    
+    # 4. Ждем готовности
+    - sleep 30
+    - kubectl rollout status deployment/prometheus -n $K8S_NAMESPACE --timeout=180s || true
+    - kubectl rollout status deployment/grafana -n $K8S_NAMESPACE --timeout=180s || true
+    
+    # 5. Проверка
+    - |
+      echo "=== Проверка мониторинга ==="
+      kubectl get pods -n $K8S_NAMESPACE -l 'app in (grafana,prometheus)'
+      
+      echo ""
+      echo "=== Информация для доступа ==="
+      echo "Grafana: http://grafana.pelmen.solopenkov.ru"
+      echo "Prometheus: http://prometheus.pelmen.solopenkov.ru"
+      echo ""
+      echo "Логин: admin"
+      echo "Пароль: [установлен в секрете]"
+  environment:
+    name: monitoring
+    url: http://grafana.pelmen.solopenkov.ru
+  when: manual
